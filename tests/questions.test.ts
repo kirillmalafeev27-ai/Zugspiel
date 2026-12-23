@@ -93,11 +93,44 @@ describe('лента вопросов (план 12.4)', () => {
   it('следующий вопрос загружается, пока игрок отвечает', async () => {
     let asked = 0;
     const feed = new QuestionFeed(source(() => Promise.resolve(questions[asked++]!)));
+    // до первого раунда источник не беспокоят
+    expect(asked).toBe(0);
+    expect(feed.ready).toBeNull();
+    await feed.prime();
     expect(asked).toBe(1);
+    expect(feed.ready?.id).toBe(questions[0]!.id);
     expect((await feed.take()).id).toBe(questions[0]!.id);
+    await feed.prime();
+    expect(asked).toBe(2);
+    expect(feed.ready?.id).toBe(questions[1]!.id);
+    expect((await feed.take()).id).toBe(questions[1]!.id);
+  });
+
+  it('темы сменились — заказанный вопрос не нужен, лишнего источник не отдаёт', async () => {
+    let asked = 0;
+    const open: ((q: Question) => void)[] = [];
+    const feed = new QuestionFeed(
+      source(() => {
+        asked++;
+        return new Promise<Question>((resolve) => open.push(resolve));
+      }),
+    );
+    const seen: string[] = [];
+    feed.onLoad = (q) => seen.push(q.id);
+    void feed.prime();
+    await Promise.resolve();
+    void feed.take();
+    feed.drop();
+    const fresh = feed.take();
     await Promise.resolve();
     expect(asked).toBe(2);
-    expect((await feed.take()).id).toBe(questions[1]!.id);
+    open[0]!(questions[0]!);
+    open[1]!(questions[1]!);
+    expect((await fresh).id).toBe(questions[1]!.id);
+    await Promise.resolve();
+    // после отмены заказан один вопрос вперёд, а не два
+    expect(asked).toBe(3);
+    expect(seen).toEqual([]);
   });
 
   it('две неудачи подряд — ещё не конец, третья — ошибка, но потом можно попробовать снова', async () => {

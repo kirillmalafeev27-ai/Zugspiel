@@ -1,7 +1,7 @@
 import { balance } from '../config/balance';
 import { isRecord, readJson, type Storage } from './storage';
 
-/** Темп игрока (план 3): общий для серии, хранится под ключом `series:pace` */
+/** Темп игрока (план 3): общий для серии. У вопросов банка ключ `series:pace`, у заданий — свои */
 export interface Pace {
   tMedSec: number;
   accuracy: number;
@@ -29,22 +29,39 @@ const isMemory = (v: unknown): v is Memory =>
   Array.isArray(v.marks) &&
   v.marks.every((m) => typeof m === 'boolean');
 
+export interface PaceRules {
+  tMedDefaultSec: number;
+  tMedMinSec: number;
+  tMedMaxSec: number;
+  accuracyDefault: number;
+}
+
 export class PaceTracker {
   static readonly KEY = 'series:pace';
   private readonly memory: Memory;
 
-  constructor(private readonly storage: Storage) {
-    this.memory = readJson(storage, PaceTracker.KEY, { times: [], marks: [] }, isMemory);
+  constructor(
+    private readonly storage: Storage,
+    private readonly rules: PaceRules = balance.pace,
+    private readonly key: string = PaceTracker.KEY,
+  ) {
+    this.memory = readJson(storage, key, { times: [], marks: [] }, isMemory);
+  }
+
+  /** Есть ли по чему судить: ученик здесь уже отвечал */
+  get known(): boolean {
+    return this.memory.times.length > 0;
   }
 
   /** Значения для нового раунда. Внутри раунда темп не меняется. */
   get pace(): Pace {
-    const p = balance.pace;
+    const { accuracyMin, accuracyMax } = balance.pace;
+    const p = this.rules;
     const { times, marks } = this.memory;
     const accuracy = marks.length ? marks.filter(Boolean).length / marks.length : p.accuracyDefault;
     return {
       tMedSec: clamp(median(times) ?? p.tMedDefaultSec, p.tMedMinSec, p.tMedMaxSec),
-      accuracy: clamp(accuracy, p.accuracyMin, p.accuracyMax),
+      accuracy: clamp(accuracy, accuracyMin, accuracyMax),
     };
   }
 
@@ -54,6 +71,6 @@ export class PaceTracker {
     marks.push(correct);
     times.splice(0, times.length - balance.pace.tMedWindow);
     marks.splice(0, marks.length - balance.pace.accuracyWindow);
-    this.storage.set(PaceTracker.KEY, JSON.stringify(this.memory));
+    this.storage.set(this.key, JSON.stringify(this.memory));
   }
 }

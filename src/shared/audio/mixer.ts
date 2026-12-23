@@ -36,6 +36,8 @@ export class Mixer {
   private buses!: Record<Bus, GainNode>;
   private duck!: GainNode;
   private room!: GainNode;
+  /** всё, кроме голоса: отступает, пока звучит фраза */
+  private world!: GainNode;
   private readonly buffers = new Map<string, AudioBuffer>();
   private readonly voices = new Set<AudioBufferSourceNode>();
   private levels: MixerLevels = { effects: 0.8, ambient: 0.5, muted: false };
@@ -78,12 +80,14 @@ export class Mixer {
     glue.attack.value = 0.004;
     glue.release.value = 0.16;
     this.master.connect(glue).connect(ctx.destination);
+    this.world = ctx.createGain();
+    this.world.connect(this.master);
 
     const effects = ctx.createGain();
     const ambient = ctx.createGain();
     this.duck = ctx.createGain();
-    effects.connect(this.master);
-    ambient.connect(this.duck).connect(this.master);
+    effects.connect(this.world);
+    ambient.connect(this.duck).connect(this.world);
     this.buses = { effects, ambient };
 
     // эхо небольшой комнаты с ковром
@@ -92,7 +96,7 @@ export class Mixer {
     this.room = ctx.createGain();
     this.room.gain.value = 0.16;
     effects.connect(this.room);
-    this.room.connect(echo).connect(this.master);
+    this.room.connect(echo).connect(this.world);
     const airy = ctx.createGain();
     airy.gain.value = 0.34;
     this.duck.connect(airy).connect(echo);
@@ -135,6 +139,11 @@ export class Mixer {
   /** Приглушить комнату: 1 — как есть */
   hush(level: number, seconds = 0.5): void {
     if (this.ctx) this.duck.gain.setTargetAtTime(level, this.ctx.currentTime, seconds / 3);
+  }
+
+  /** Отодвинуть все звуки игры ради голоса: 1 — как есть */
+  makeRoom(level: number, seconds = 0.25): void {
+    if (this.ctx) this.world.gain.setTargetAtTime(level, this.ctx.currentTime, seconds / 3);
   }
 
   /** Посчитать звук заранее, чтобы первый удар не запнулся */
@@ -190,6 +199,38 @@ export class Mixer {
       gain.gain.setTargetAtTime(0, ctx.currentTime, 0.04);
       try {
         src.stop(ctx.currentTime + 0.25);
+      } catch {
+        // уже отзвучал
+      }
+    };
+  }
+
+  /** Разобрать запись голоса (mp3). null — звука ещё или уже нет, либо запись не читается */
+  async decode(bytes: ArrayBuffer): Promise<AudioBuffer | null> {
+    return (await this.ctx?.decodeAudioData(bytes).catch(() => null)) ?? null;
+  }
+
+  /**
+   * Сказать фразу: голос идёт мимо шин и эха, поэтому не зависит от ползунков комнаты. Играет из того
+   * же AudioContext, что и вся игра, — отдельного разрешения браузера ему не нужно.
+   */
+  say(buffer: AudioBuffer, onEnd: () => void): () => void {
+    const { ctx } = this;
+    if (!ctx || ctx.state !== 'running') {
+      onEnd();
+      return () => undefined;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(this.master);
+    src.onended = () => {
+      src.disconnect();
+      onEnd();
+    };
+    src.start();
+    return () => {
+      try {
+        src.stop();
       } catch {
         // уже отзвучал
       }

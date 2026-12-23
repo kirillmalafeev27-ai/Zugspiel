@@ -13,6 +13,12 @@ export interface SimOptions {
   p: number;
   medianSec: number;
   seed?: number;
+  /** разброс времени ответа; без него — как у вопросов банка */
+  sigma?: number;
+  /** сколько висит показ ошибки, с */
+  wrongSec?: number;
+  /** запас темпа: во сколько раз раунд медленнее настоящей медианы */
+  allowance?: number;
 }
 
 export interface SimReport {
@@ -30,18 +36,19 @@ export interface SimReport {
 const normal = (rng: Rng): number => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
 
 /** Время ответа — логнормальное с заданной медианой (план 14.2) */
-export const answerSec = (rng: Rng, medianSec: number): number =>
-  medianSec * Math.exp(balance.sim.sigma * normal(rng));
+export const answerSec = (rng: Rng, medianSec: number, sigma: number = balance.sim.sigma): number =>
+  medianSec * Math.exp(sigma * normal(rng));
 
 /** Один раунд ботом: возвращает последнее состояние */
 export function runOnce(cfg: LevelConfig, bot: BotKind, opt: SimOptions, seed: number): GameState {
   const rng = mulberry32(seed ^ 0x1234567);
-  let state = createState(cfg, generateLevel(cfg, seed), { tMedSec: opt.medianSec, accuracy: opt.p });
+  const { medianSec, allowance = 1, wrongSec = balance.sim.wrongSec } = opt;
+  let state = createState(cfg, generateLevel(cfg, seed), { tMedSec: medianSec * allowance, accuracy: opt.p });
   const tick = (sec: number): void => {
     state = reduce(state, { type: 'TICK', dt: sec * 1000 }).state;
   };
   while (!isOver(state)) {
-    const sec = answerSec(rng, opt.medianSec);
+    const sec = answerSec(rng, medianSec, opt.sigma);
     tick(sec);
     if (isOver(state)) break;
     const correct = rng() < opt.p;
@@ -50,7 +57,7 @@ export function runOnce(cfg: LevelConfig, bot: BotKind, opt: SimOptions, seed: n
       if (move) state = reduce(state, move).state;
     }
     state = reduce(state, { type: 'ANSWER', correct, timeMs: sec * 1000 }).state;
-    tick((correct ? 0 : balance.sim.wrongSec) + balance.sim.swapSec);
+    tick((correct ? 0 : wrongSec) + balance.sim.swapSec);
   }
   return state;
 }

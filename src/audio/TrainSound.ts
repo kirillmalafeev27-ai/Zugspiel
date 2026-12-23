@@ -1,3 +1,4 @@
+import { balance } from '../config/balance';
 import { Mixer, type MixerLevels } from '../shared/audio/mixer';
 import { Ambience } from './ambience';
 import { ChugVoice } from './chugVoice';
@@ -62,6 +63,11 @@ export class TrainSound implements Sound {
     if (on === this.held) return;
     this.held = on;
     this.apply();
+  }
+
+  /** Звучит немецкая фраза: паровоз и комната отступают */
+  speaking(on: boolean): void {
+    this.mixer.makeRoom(on ? balance.voice.duck : 1);
   }
 
   private apply(): void {
