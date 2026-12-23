@@ -215,7 +215,7 @@ export class WorldView {
 
   openGate(instant = false): void {
     const show = (u: number): void => {
-      const frame = Math.round(u * (GATE_FRAMES - 1));
+      const frame = Math.min(GATE_FRAMES - 1, Math.max(0, Math.round(u * (GATE_FRAMES - 1))));
       this.art.dress(this.gate, keys.gate(frame));
       this.art.dress(this.gateShade, `${keys.gate(frame)}:shadow`);
     };

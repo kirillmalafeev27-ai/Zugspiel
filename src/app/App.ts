@@ -1,0 +1,1092 @@
+import { TrainSound } from '../audio/TrainSound';
+import { bellRate } from '../audio/presets';
+import { balance } from '../config/balance';
+import { levelById, levels } from '../config/levels';
+import { neighbor, type Cell } from '../core/board';
+import type { CrashCause, GameEvent } from '../core/events';
+import { generateLevel } from '../core/levelGen';
+import type { Dir } from '../core/pieces';
+import { starsOf } from '../core/rules';
+import { plannedPiece, type GameState } from '../core/state';
+import { findFrontOf } from '../core/track';
+import { Round } from '../game/Round';
+import { ru } from '../i18n/ru';
+import { sfx } from '../i18n/sfx.de';
+import { menuLevel } from '../render/menuLevel';
+import type { CssRect, SceneLook } from '../scenes/GameScene';
+import { layoutFor, readInsets, type ScreenLayout } from '../shared/layout';
+import { PaceTracker } from '../shared/pace';
+import { QualityWatch } from '../shared/quality';
+import { QuestionPanel, type Answer } from '../shared/QuestionPanel';
+import { QuestionFeed } from '../shared/questions/QuestionFeed';
+import type { QuestionProvider } from '../shared/questions/types';
+import { localStorageWith, type Storage } from '../shared/storage';
+import { GROUND_Y, ToyEngine } from '../shared/toy3d/engine';
+import { Curtain } from '../ui/Curtain';
+import { button, el, icon } from '../ui/dom';
+import type { Loading } from '../ui/Loading';
+import { QueueWidget } from '../ui/QueueWidget';
+import { lessonScreen } from '../ui/screens/lesson';
+import { introScreen, levelsScreen, menuScreen } from '../ui/screens/menu';
+import { errorScreen, pauseScreen } from '../ui/screens/pause';
+import { resultsScreen } from '../ui/screens/results';
+import { ScreenHost, type Screen } from '../ui/screens/Screen';
+import { settingsScreen } from '../ui/screens/settings';
+import { Skins } from '../ui/Skins';
+import { Twinkle } from '../ui/Twinkle';
+import { UiArt } from '../ui/UiArt';
+import { dueLesson, type Lesson } from './lessons';
+import { Progress, type Outcome, type Stars } from './progress';
+import { SettingsStore, type Settings } from './settings';
+import { Stage, type StageSize } from './Stage';
+
+export interface FinishReport {
+  level: number;
+  won: boolean;
+  stars: Stars;
+  passengers: number;
+  laid: number;
+  crated: number;
+  replaced: number;
+  timeMs: number;
+  cause?: CrashCause;
+}
+
+export interface TrainOptions {
+  questions: QuestionProvider;
+  storage?: Storage;
+  level?: number;
+  onFinish?: (r: FinishReport) => void;
+  /** только для тестов и съёмки: сид уровня и число проходов света */
+  test?: { seed?: number; samples?: number };
+}
+
+type Mode = 'boot' | 'menu' | 'intro' | 'play' | 'finale' | 'results' | 'broken';
+
+const PHOTO_ASPECT = 5 / 3;
+
+/** Игра целиком: связывает сцену, раунд, вопросы и экраны */
+export class App {
+  readonly settings: SettingsStore;
+  readonly progress: Progress;
+  readonly pace: PaceTracker;
+  readonly sound = new TrainSound();
+  readonly quality = new QualityWatch(() => this.settings.setForSession({ quality: 'low' }));
+  private readonly feed: QuestionFeed;
+  private readonly host: ScreenHost;
+  readonly panel: QuestionPanel;
+  private readonly hud: QueueWidget;
+  private readonly steam: HTMLButtonElement;
+  private readonly curtain = new Curtain(ru.loading);
+  private readonly twinkle = new Twinkle();
+  private readonly stageBox = el('div', { class: 'train__stage' });
+  private readonly shade = el('div', { class: 'train__shade' });
+
+  stage: Stage | null = null;
+  private skins: Skins | null = null;
+  private art: UiArt | null = null;
+  layout!: ScreenLayout;
+
+  mode: Mode = 'boot';
+  round: Round | null = null;
+  private level = 1;
+  private offRound: (() => void) | null = null;
+  private asking = 0;
+  /** верный ответ ждёт клетку: следующий вопрос — после действия */
+  private holding = false;
+  private cursor: Cell | null = null;
+  private lessonAt = Infinity;
+  private busy = false;
+  private dead = false;
+  private readonly timers = new Set<ReturnType<typeof setTimeout>>();
+  private readonly cleanup: (() => void)[] = [];
+  private resizeTimer: ReturnType<typeof setTimeout> | undefined;
+  private finaleEnd: (() => void) | null = null;
+
+  constructor(
+    readonly root: HTMLElement,
+    private readonly loading: Loading,
+    readonly options: TrainOptions,
+  ) {
+    const own = options.storage ?? localStorageWith('train:');
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    this.settings = new SettingsStore(own, { reducedMotion: () => motion.matches });
+    this.progress = new Progress(own);
+    // темп общий для всей серии: другие игры читают тот же ключ
+    this.pace = new PaceTracker(options.storage ?? localStorageWith(''));
+    this.feed = new QuestionFeed(options.questions);
+
+    this.panel = new QuestionPanel(
+      {
+        label: ru.question.label,
+        option: ru.question.option,
+        correct: ru.question.correct,
+        wrong: ru.question.wrong,
+        wait: ru.ready,
+      },
+      (a) => this.onAnswer(a),
+    );
+    this.hud = new QueueWidget({
+      clear: () => this.clearIntent(),
+      crate: () => this.toggleCrate(),
+      pause: () => this.pause(),
+    });
+    this.steam = button(
+      {
+        class: 'btn btn--small',
+        skin: 'button:blue',
+        onClick: () => this.toggleSteam(),
+        attrs: { hidden: '' },
+      },
+      icon('steam'),
+      el('span', { text: ru.hud.fullSteam }),
+    );
+    this.panel.aside.append(this.steam);
+    this.panel.onResize = () => void this.skins?.dress(this.panel.root);
+
+    const screens = el('div', { class: 'train__screens' });
+    this.host = new ScreenHost(screens, () => this.skins);
+    this.host.onChange = (s) => this.onScreen(s);
+    root.append(this.stageBox, this.hud.root, this.panel.root, this.shade, screens, this.curtain.root);
+    root.dataset.scene = 'boot';
+
+    this.listen(motion);
+    this.settings.onChange((now, before) => this.onSettings(now, before));
+    this.applyMotion();
+    this.sound.set(this.settings.now);
+  }
+
+  // ─────────────────────────── запуск ───────────────────────────
+
+  async start(): Promise<void> {
+    const step = (u: number): void => this.loading.progress(u);
+    await fontsReady();
+    if (this.dead) return;
+    const engine = ToyEngine.create();
+    if (!engine) return this.fail(ru.error.webgl);
+    step(0.04);
+
+    const size = this.measure();
+    this.stage = await Stage.create(this.stageBox, engine, size, this.low);
+    if (this.dead) return this.stage.destroy();
+    const { scene, shop } = this.stage;
+    shop.samples = this.options.test?.samples ?? null;
+    this.stage.onLost(() => this.fail(ru.error.lost));
+    scene.sound_ = this.sound;
+    scene.look = this.look;
+    scene.onFrame = (ms) => this.frame(ms);
+    scene.onCell = (cell) => this.tapCell(cell);
+    scene.anchors = {
+      crate: () => this.rectOf(this.hud.crate),
+      held: () => this.rectOf(this.hud.current),
+    };
+
+    const dpr = (): number => Math.min(window.devicePixelRatio || 1, balance.quality.maxDpr);
+    this.skins = new Skins(engine, dpr);
+    this.art = new UiArt(engine, dpr);
+    if (this.options.test?.samples) this.skins.samples = this.art.samples = this.options.test.samples;
+    else if (this.low) this.skins.samples = this.art.samples = 9;
+
+    this.stage.frame(true, this.low);
+    await this.stage.bake(this.stage.need(menuLevel, this.settings.now.words, this.low), (u) =>
+      step(0.06 + u * 0.72),
+    );
+    if (this.dead) return;
+    await this.bakeUi((u) => step(0.78 + u * 0.22));
+    if (this.dead) return;
+    this.showMenu();
+    step(1);
+    this.loading.done();
+  }
+
+  /** Всё, что в интерфейсе вырезано из дерева */
+  private async bakeUi(step: (u: number) => void = () => undefined): Promise<void> {
+    const { art, skins, stage } = this;
+    if (!art || !skins || !stage) return;
+    const jobs: (() => Promise<unknown>)[] = [
+      () => art.title(this.titleSize),
+      () => this.bakeHud(),
+      () => art.oops(sfx[this.settings.now.words].hoppla),
+      () => this.curtain.prepare(stage.engine, Math.min(10, art.samples)),
+      () => skins.dress(this.hud.root),
+      ...this.panel.variants().map((set) => () => {
+        set();
+        return skins.dress(this.panel.root);
+      }),
+    ];
+    for (const [i, job] of jobs.entries()) {
+      await job();
+      step((i + 1) / jobs.length);
+      await new Promise((r) => setTimeout(r));
+    }
+    this.panel.wait('');
+  }
+
+  private async bakeHud(): Promise<void> {
+    const { art } = this;
+    if (!art) return;
+    const h = this.layout.hud.h;
+    const slot = h * 0.74;
+    const crate = h * 0.86;
+    await art.hud(slot, crate);
+    this.hud.setPictures({
+      piece: (kind, rot, scale) => art.piece(kind, rot, scale),
+      nextScale: 0.68,
+      person: (i) => art.picture(`person:${i}`, h < 60 ? 0.86 : 1),
+      crate: () => art.picture('crate'),
+    });
+  }
+
+  private get titleSize(): number {
+    const { w, h } = this.box;
+    return Math.round(Math.min(w / 7.5, h * (this.layout.landscape ? 0.136 : 0.12), 118));
+  }
+
+  private get low(): boolean {
+    return this.settings.now.quality === 'low';
+  }
+  private get look(): SceneLook {
+    const { calm, hints } = this.settings.now;
+    return { calm, hints, low: this.low };
+  }
+
+  private fail(text: string): void {
+    if (this.mode === 'broken' || this.dead) return;
+    this.mode = 'broken';
+    this.round?.act({ type: 'PAUSE' });
+    this.loading.done();
+    void this.host.show(errorScreen(text, { text: ru.error.reload, run: () => window.location.reload() }));
+  }
+
+  // ─────────────────────────── раскладка ───────────────────────────
+
+  private get box(): { w: number; h: number } {
+    return { w: this.root.clientWidth, h: this.root.clientHeight };
+  }
+
+  /** Посчитать места панелей и расставить DOM */
+  private measure(): StageSize {
+    const { w, h } = this.box;
+    const { cols, rows } = balance.field;
+    const v = balance.view;
+    const aspect = (c: number, r: number): number =>
+      ((r + 0.4) * GROUND_Y + v.headCells + v.footCells) / (c + 0.4 + v.sideCells * 2);
+    const inset = readInsets(this.root);
+    const l = (this.layout = layoutFor(w, h, inset, {
+      portrait: aspect(cols, rows),
+      landscape: aspect(rows, cols),
+    }));
+    this.root.classList.toggle('is-landscape', l.landscape);
+    this.root.classList.toggle('is-compact', l.compact);
+    this.root.style.setProperty('--gap', `${l.gap}px`);
+    const put = (node: HTMLElement, r: CssRect): void => {
+      Object.assign(node.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+    };
+    put(this.hud.root, l.hud);
+    put(this.panel.root, l.question);
+    this.hud.layout(l.hud.h, l.hud.w);
+
+    // заставка: поле между названием и кнопками
+    const top = inset.top + (l.landscape ? Math.min(h * 0.215, 190) : Math.min(h * 0.185, 170));
+    const bottom = inset.bottom + (l.landscape ? Math.min(h * 0.14, 104) : l.compact ? 150 : 178);
+    return {
+      w,
+      h,
+      landscape: l.landscape,
+      field: l.field,
+      menuField: { x: 2, y: top, w: w - 4, h: Math.max(120, h - top - bottom) },
+    };
+  }
+
+  private rectOf(node: HTMLElement): CssRect | null {
+    const r = node.getBoundingClientRect();
+    if (r.width === 0) return null;
+    const o = this.root.getBoundingClientRect();
+    return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height };
+  }
+
+  private onResize(): void {
+    if (!this.stage || this.dead || this.mode === 'broken') return;
+    const { w, h } = this.box;
+    if (w < 40 || h < 40) return;
+    const turned = w / h >= balance.layout.landscapeRatio !== this.layout.landscape;
+    // поворот — это другой мир: его показываем уже собранным, а пока поле стоит как стояло
+    if (!turned) this.stage.setSize(this.measure(), this.low);
+    clearTimeout(this.resizeTimer);
+    this.resizeTimer = setTimeout(() => void this.settle(turned), turned ? 60 : 180);
+  }
+
+  /** Размер устоялся: допечь и переодеть, что нужно. Раунд при этом стоит. */
+  private async settle(turned: boolean): Promise<void> {
+    const { stage, skins, round } = this;
+    if (!stage || !skins || this.dead) return;
+    if (this.busy) {
+      this.resizeTimer = setTimeout(() => void this.settle(turned), 120);
+      return;
+    }
+    this.busy = true;
+    const held = round !== null && this.mode === 'play' && !round.state.paused;
+    if (held) this.freeze(true);
+    const level = round?.level ?? menuLevel;
+    try {
+      if (turned) await this.curtain.cover();
+      stage.setSize(this.measure(), this.low);
+      const need = stage.need(level, this.settings.now.words, this.low);
+      const big = stage.isBig(need);
+      if (big) await this.curtain.cover();
+      if (!stage.shop.ready(need)) {
+        stage.scene.frozen = true;
+        await stage.bake(need);
+        this.rebuild();
+        stage.scene.frozen = this.wantsFrozen;
+      } else if (turned) this.rebuild();
+      await this.bakeHud();
+      await this.art?.title(this.titleSize);
+      await skins.dress(this.hud.root, this.panel.root);
+      this.panel.fit();
+      this.sync();
+      this.refreshScreen();
+    } finally {
+      this.busy = false;
+    }
+    if (this.dead) return;
+    if (held) this.freeze(false);
+    void this.curtain.clear();
+  }
+
+  /** Пересобрать мир из того же состояния */
+  private rebuild(): void {
+    const { stage, round } = this;
+    if (!stage) return;
+    if (round) {
+      stage.frame(false, this.low);
+      stage.scene.showRound(round);
+      stage.scene.setCursor(this.cursor);
+      if (this.mode === 'intro') stage.scene.intro(400, () => this.los());
+    } else {
+      stage.frame(true, this.low);
+      stage.scene.showMenu();
+    }
+    stage.shop.sweep();
+  }
+
+  /** Экран, который зависит от размеров, проще открыть заново: без представления, сразу целиком */
+  private reopen: ((again: boolean) => void) | null = null;
+  private refreshScreen(): void {
+    if (this.host.current && this.reopen) this.open(this.reopen, true);
+  }
+
+  private open(show: (again: boolean) => void, again = false): void {
+    show(again);
+    // показ нового экрана закрывает старый, а тот забывает, как его открыть, — поэтому запоминаем после
+    this.reopen = show;
+  }
+
+  // ─────────────────────────── экраны ───────────────────────────
+
+  private onScreen(s: Screen | null): void {
+    this.shade.classList.toggle('is-on', !!s?.dim);
+    this.stageBox.classList.toggle('is-blurred', this.wantsFrozen);
+    if (this.stage) this.stage.scene.frozen = this.wantsFrozen;
+    if (s) this.twinkle.watch(s.root);
+    else this.reopen = null;
+  }
+  /** Размытый мир стоит: размывать живую картинку каждый кадр телефону тяжело */
+  private get wantsFrozen(): boolean {
+    return !!this.host.current?.blur && this.mode !== 'menu';
+  }
+
+  private showMenu(): void {
+    const { stage, art } = this;
+    if (!stage || !art) return;
+    this.mode = 'menu';
+    this.root.dataset.scene = 'menu';
+    stage.frame(true, this.low);
+    stage.scene.showMenu();
+    stage.shop.sweep();
+    this.menu();
+  }
+
+  private menu(): void {
+    this.open(() => {
+      void this.host.show(
+        menuScreen(this.art!, {
+          play: () => void this.play(this.options.level ?? this.progress.frontier),
+          levels: () => {
+            this.press();
+            void this.levelList();
+          },
+          settings: () => {
+            this.press();
+            this.openSettings(() => this.menu());
+          },
+        }),
+      );
+    });
+  }
+
+  private async levelList(): Promise<void> {
+    const { w, h } = this.box;
+    const { landscape } = this.layout;
+    const byWidth = landscape ? (w - 140) / 4 : (w - 28 - 40) / 3;
+    const byHeight = landscape ? (h - 190) / 2 / 1.38 : (h - 200) / 3 / 1.38;
+    const cube = Math.round(Math.max(66, Math.min(150, byWidth, byHeight)));
+    const cards = levels.map((l) => ({
+      id: l.id,
+      open: this.progress.isOpen(l.id) || l.id === this.options.level,
+      stars: this.progress.stars(l.id),
+    }));
+    await this.art!.cubes(cube, cards);
+    if (this.mode !== 'menu') return;
+    this.open(() => {
+      void this.host.show(
+        levelsScreen(this.art!, cards, cube, {
+          pick: (id) => void this.play(id),
+          back: () => {
+            this.press();
+            this.menu();
+          },
+        }),
+      );
+    });
+    this.reopen = () => void this.levelList();
+  }
+
+  private openSettings(back: () => void): void {
+    this.open(() => {
+      void this.host.show(
+        settingsScreen(
+          this.art!,
+          () => this.settings.now,
+          (patch) => {
+            this.settings.set(patch);
+            this.press();
+          },
+          { autoLow: this.settings.autoLow },
+          {
+            done: () => {
+              this.press();
+              back();
+            },
+          },
+        ),
+      );
+    });
+  }
+
+  private press(): void {
+    this.sound.play('press');
+  }
+
+  // ─────────────────────────── раунд ───────────────────────────
+
+  /** Новый раунд: пар закрывает стол, на нём расставляют другое поле */
+  async play(id: number): Promise<void> {
+    const { stage, art } = this;
+    if (this.busy || !stage || !art || this.mode === 'broken') return;
+    this.busy = true;
+    this.sound.unlock();
+    this.sound.play('steam', { volume: 0.7 });
+    this.press();
+    try {
+      await this.curtain.cover();
+      this.host.close();
+      this.endRound();
+      this.level = id;
+      const config = levelById(id);
+      const level = generateLevel(config, this.options.test?.seed ?? Math.floor(Math.random() * 2 ** 31));
+      stage.scene.frozen = true;
+      await stage.bake(stage.need(level, this.settings.now.words, this.low));
+      await art.results(this.starSize, 88);
+      await art.lesson();
+      if (this.dead) return;
+      const round = new Round(config, level, this.pace.pace);
+      this.round = round;
+      this.offRound = round.on((events, state) => this.onRound(events, state));
+      this.mode = 'intro';
+      this.root.dataset.scene = 'round';
+      stage.frame(false, this.low);
+      stage.scene.frozen = false;
+      stage.scene.showRound(round);
+      stage.shop.sweep();
+      this.cursor = null;
+      this.holding = false;
+      this.panel.wait();
+      this.panel.setPaused(false);
+      this.sync();
+      const seconds = Math.ceil(config.departA * round.state.unitSec);
+      this.open(
+        () =>
+          void this.host.show(introScreen(id, seconds, this.layout.field, { skip: () => this.skipIntro() })),
+      );
+      stage.scene.intro(balance.anim.introMs, () => this.los());
+    } catch (e) {
+      console.error(e);
+      this.fail(ru.error.lost);
+    } finally {
+      this.busy = false;
+    }
+    void this.curtain.clear();
+  }
+
+  private get starSize(): number {
+    return this.layout.compact ? 52 : 62;
+  }
+
+  private skipIntro(): void {
+    if (this.mode !== 'intro' || !this.stage) return;
+    this.stage.scene.skipIntro();
+    this.los();
+  }
+
+  private los(): void {
+    const { round, stage } = this;
+    if (this.mode !== 'intro' || !round || !stage) return;
+    this.mode = 'play';
+    this.host.close();
+    round.start();
+    stage.scene.los();
+    void this.ask();
+    this.lessonAt = performance.now() + 500;
+    if (document.hidden || !document.hasFocus()) this.pause();
+  }
+
+  private endRound(): void {
+    this.offRound?.();
+    this.offRound = null;
+    this.round = null;
+    this.asking++;
+    this.finaleEnd = null;
+    this.lessonAt = Infinity;
+    this.timers.forEach(clearTimeout);
+    this.timers.clear();
+    this.sound.tension('calm');
+    this.sound.hold(false);
+    this.panel.setPaused(false);
+    this.hud.setPaused(false);
+    this.root.classList.remove('is-finale');
+  }
+
+  /** Отложить на время раунда */
+  private later(ms: number, f: () => void): void {
+    const t = setTimeout(() => {
+      this.timers.delete(t);
+      f();
+    }, ms);
+    this.timers.add(t);
+  }
+
+  private async ask(): Promise<void> {
+    const { round } = this;
+    if (!round || round.over) return;
+    const ticket = ++this.asking;
+    try {
+      const q = await this.feed.take();
+      if (ticket !== this.asking || round !== this.round || round.over) return;
+      this.panel.show(q);
+      this.sync();
+    } catch (e) {
+      console.warn('Вопрос не загрузился', e);
+      if (ticket !== this.asking || round !== this.round) return;
+      this.freeze(true);
+      void this.host.show(
+        errorScreen(ru.error.questions, {
+          text: ru.error.retry,
+          run: () => {
+            this.host.close();
+            this.freeze(false);
+            void this.ask();
+          },
+        }),
+      );
+    }
+  }
+
+  private onAnswer(a: Answer): void {
+    const { round } = this;
+    if (!round || round.over) return;
+    this.feed.report({ id: a.id, correct: a.correct, timeMs: a.timeMs });
+    this.pace.add(a.timeMs, a.correct);
+    this.sound.play(a.correct ? 'right' : 'wrong');
+    if (!a.correct && this.art?.has('oops')) this.panel.oops(this.art.picture('oops'));
+    round.act({ type: 'ANSWER', correct: a.correct, timeMs: a.timeMs });
+    const { rightFlashMs, wrongFeedbackMs } = balance.question;
+    this.later(a.correct ? rightFlashMs : wrongFeedbackMs, () => this.next());
+  }
+
+  /** Следующий вопрос — сразу или, если ответ ждёт клетку, после действия */
+  private next(): void {
+    if (!this.round || this.round.over) return;
+    if (this.round.state.ready) this.holding = true;
+    else void this.ask();
+  }
+
+  private onRound(events: readonly GameEvent[], state: GameState): void {
+    for (const e of events) {
+      switch (e.type) {
+        case 'READY':
+          if (!e.on && this.holding) {
+            this.holding = false;
+            void this.ask();
+          }
+          break;
+        case 'CRATED':
+          this.later(balance.anim.crateFlyMs, () => this.hud.bump());
+          break;
+        case 'BOARDED':
+          this.later(balance.anim.boardMs, () => this.hud.cheer());
+          break;
+        case 'QUEUE':
+        case 'SIGNAL':
+          this.lessonAt = Math.min(this.lessonAt, performance.now() + 620);
+          break;
+        case 'ARRIVED':
+        case 'CRASH':
+          this.finish(state);
+          return;
+        default:
+          break;
+      }
+    }
+    this.sync();
+  }
+
+  /** Привести полку и шапку вопроса в соответствие состоянию */
+  private sync(): void {
+    const { round, art, stage } = this;
+    if (!round || !art || !stage) return;
+    const { state } = round;
+    const { o } = stage.scene;
+    const plan = plannedPiece(state);
+    const crate = state.intent?.kind === 'crate';
+    const closed = round.closed;
+    const kind = state.queue.current;
+    this.hud.update({
+      current: kind,
+      rot: o.piece({ kind, rot: plan?.rot ?? 0 }).rot,
+      next: state.queue.next,
+      crate,
+      aimed: plan !== null,
+      depart: state.train.status === 'depot' ? (state.train.departAt - state.time) * state.unitSec : null,
+      boarded: state.groups.filter((g) => g.boarded).length,
+    });
+    const q = ru.question;
+    const small = this.layout.compact ? 0.5 : 0.6;
+    if (closed && !state.intent) this.panel.setHeader('closed', q.closed);
+    else if (state.ready) this.panel.setHeader('ready', q.ready);
+    else if (crate) this.panel.setHeader('crate', q.crate, 'crate', () => art.picture('crate', small));
+    else if (plan) {
+      const p = o.piece(plan);
+      this.panel.setHeader('lay', q.lay, `${p.kind}${p.rot}`, () => art.piece(p.kind, p.rot, small));
+    } else this.panel.setHeader('free', q.free);
+    const full = round.fast && closed;
+    this.panel.setIdle(state.ready || full);
+    if (this.steam.hidden === closed) {
+      this.steam.hidden = !closed;
+      if (closed) void this.skins?.dress(this.panel.root);
+    }
+    this.steam.setAttribute('aria-pressed', String(full));
+    this.steam.classList.toggle('is-on', full);
+  }
+
+  private frame(ms: number): void {
+    if (this.dead) return;
+    if (this.mode === 'menu' || this.mode === 'play') this.quality.frame(ms);
+    const { round } = this;
+    if (!round || this.mode !== 'play') return;
+    if (round.state.train.status === 'depot') this.sync();
+    if (performance.now() >= this.lessonAt && !this.stage?.scene.flying) {
+      this.lessonAt = Infinity;
+      this.checkLesson();
+    }
+  }
+
+  // ─────────────────────────── ход игрока ───────────────────────────
+
+  tapCell(cell: Cell): void {
+    const { round } = this;
+    if (!round || this.mode !== 'play' || this.host.current) return;
+    const before = plannedPiece(round.state);
+    round.act({ type: 'SET_INTENT', kind: 'lay', cell });
+    const after = plannedPiece(round.state);
+    if (after) this.sound.play(before?.cell === cell ? 'turn' : 'pick');
+  }
+
+  private rotate(): void {
+    const { round } = this;
+    if (!round || !plannedPiece(round.state)) return;
+    round.act({ type: 'ROTATE' });
+    this.sound.play('turn');
+  }
+
+  private toggleCrate(): void {
+    const { round } = this;
+    if (!round || this.mode !== 'play' || this.host.current) return;
+    if (round.state.intent?.kind === 'crate') return this.clearIntent();
+    round.act({ type: 'SET_INTENT', kind: 'crate' });
+    this.sound.play('pick', { rate: 0.7 });
+  }
+
+  private clearIntent(): void {
+    const { round } = this;
+    if (!round?.state.intent || this.mode !== 'play' || this.host.current) return;
+    round.act({ type: 'CLEAR_INTENT' });
+    this.sound.play('pick', { rate: 0.85 });
+  }
+
+  /** «Полный ход»: путь замкнут, ждать нечего */
+  private toggleSteam(): void {
+    const { round } = this;
+    if (!round?.closed) return;
+    round.fast = !round.fast;
+    this.sound.play(round.fast ? 'horn' : 'press', { volume: 0.6 });
+    this.sync();
+  }
+
+  private moveCursor(screen: Dir): void {
+    const { round, stage } = this;
+    if (!round || !stage) return;
+    const { level, pieces, train } = round.state;
+    if (this.cursor === null) {
+      const front = findFrontOf(level, pieces, train);
+      this.cursor = front.kind === 'station' ? level.start : (front.cell ?? level.start);
+    } else this.cursor = neighbor(level, this.cursor, stage.scene.o.undir(screen)) ?? this.cursor;
+    stage.scene.setCursor(this.cursor);
+  }
+
+  // ─────────────────────────── пауза и подсказки ───────────────────────────
+
+  /** Остановить раунд и размыть вопрос (план 2.6) */
+  private freeze(on: boolean): void {
+    const { round } = this;
+    if (!round || round.over) return;
+    round.act({ type: on ? 'PAUSE' : 'RESUME' });
+    this.panel.setPaused(on);
+    this.sound.hold(on);
+  }
+
+  pause(): void {
+    const { round } = this;
+    if (!round || round.over || this.mode !== 'play' || this.host.current) return;
+    this.freeze(true);
+    this.hud.setPaused(true);
+    this.press();
+    this.pauseMenu();
+  }
+
+  private pauseMenu(): void {
+    this.open(() => {
+      void this.host.show(
+        pauseScreen({
+          resume: () => this.resume(),
+          restart: () => void this.play(this.level),
+          settings: () => {
+            this.press();
+            this.openSettings(() => this.pauseMenu());
+          },
+          menu: () => void this.toMenu(),
+        }),
+      );
+    });
+  }
+
+  private resume(): void {
+    this.press();
+    this.host.close();
+    this.hud.setPaused(false);
+    this.freeze(false);
+    this.sync();
+  }
+
+  private async toMenu(): Promise<void> {
+    const { stage } = this;
+    if (this.busy || !stage) return;
+    this.busy = true;
+    this.press();
+    this.sound.play('steam', { volume: 0.5 });
+    try {
+      await this.curtain.cover();
+      this.host.close();
+      this.endRound();
+      stage.scene.frozen = true;
+      await stage.bake(stage.need(menuLevel, this.settings.now.words, this.low));
+      if (this.dead) return;
+      stage.scene.frozen = false;
+      this.showMenu();
+    } finally {
+      this.busy = false;
+    }
+    void this.curtain.clear();
+  }
+
+  private checkLesson(): void {
+    const { round, progress } = this;
+    if (!round || this.host.current) return;
+    const { state } = round;
+    const lesson = dueLesson(state, (id) => progress.knows(id), {
+      route: this.settings.now.hints && state.config.hints === 'all',
+    });
+    if (lesson) this.teach(lesson);
+  }
+
+  private teach(lesson: Lesson): void {
+    const { stage, art } = this;
+    if (!stage || !art) return;
+    this.freeze(true);
+    this.open(() => {
+      const target = lesson.cell === null ? this.rectOf(this.hud.crate) : stage.scene.cellRect(lesson.cell);
+      const { question } = this.layout;
+      void this.host.show(
+        lessonScreen(art, ru.lesson[lesson.id], target, question, {
+          ok: () => {
+            this.progress.learn(lesson.id);
+            this.press();
+            this.host.close();
+            this.freeze(false);
+          },
+        }),
+      );
+    });
+  }
+
+  // ─────────────────────────── финал ───────────────────────────
+
+  private finish(state: GameState): void {
+    const { round, stage } = this;
+    if (!round || !stage || this.mode === 'finale') return;
+    this.mode = 'finale';
+    this.asking++;
+    this.holding = false;
+    this.steam.hidden = true;
+    this.root.classList.add('is-finale');
+    const won = state.train.status === 'arrived';
+    const stars = starsOf(state);
+    const timeMs = Math.round(round.playedMs);
+    const groups = state.groups.filter((g) => g.boarded).length;
+    const outcome = this.progress.finish(this.level, stars, timeMs);
+    const { laid, crated, replaced } = state.stats;
+    const { cause } = state.train;
+    this.options.onFinish?.({
+      level: this.level,
+      won,
+      stars,
+      passengers: groups * balance.passengers.perGroup,
+      laid,
+      crated,
+      replaced,
+      timeMs,
+      ...(cause ? { cause } : {}),
+    });
+
+    let shot: Promise<HTMLImageElement | null> | null = null;
+    const shoot = (): void => void (shot ??= stage.scene.snapshot(PHOTO_ASPECT));
+    this.later(won ? 1250 : 1150, shoot);
+    const end = (): void => {
+      if (this.mode !== 'finale' || this.round !== round) return;
+      this.finaleEnd = null;
+      shoot();
+      void shot!.then((image) => {
+        if (this.mode === 'finale' && this.round === round)
+          this.results(state, stars, groups, timeMs, outcome, image);
+      });
+    };
+    this.later(balance.anim.finaleMs, end);
+    // тап пропускает финал, но не тот же самый тап, что положил последний кусок
+    this.later(250, () => (this.finaleEnd = end));
+  }
+
+  private results(
+    state: GameState,
+    stars: Stars,
+    groups: number,
+    timeMs: number,
+    outcome: Outcome,
+    shot: HTMLImageElement | null,
+  ): void {
+    const { art } = this;
+    if (!art) return;
+    this.mode = 'results';
+    this.root.dataset.scene = 'results';
+    const { config, train, stats } = state;
+    const won = train.status === 'arrived';
+    const next = won && !config.endless ? (levels.find((l) => l.id === config.id + 1)?.id ?? null) : null;
+    this.open((again) => {
+      void this.host.show(
+        resultsScreen(
+          art,
+          {
+            level: config.id,
+            endless: config.endless,
+            won,
+            stars,
+            groups,
+            cause: train.cause,
+            stats,
+            timeMs,
+            outcome,
+            shot,
+            next,
+          },
+          { star: this.starSize, car: 88 },
+          {
+            bell: (i) => this.sound.play('ding', { rate: bellRate(i) }),
+            star: (i, node) => {
+              this.sound.play('star', { rate: bellRate(i) });
+              this.twinkle.burst(node, 8, 26);
+            },
+            card: () => this.sound.play('lay', { volume: 0.35, rate: 1.2 }),
+          },
+          {
+            again: () => void this.play(this.level),
+            next: () => void this.play(next!),
+            menu: () => void this.toMenu(),
+          },
+          again,
+        ),
+      );
+    });
+  }
+
+  // ─────────────────────────── настройки ───────────────────────────
+
+  private applyMotion(): void {
+    const { calm } = this.settings.now;
+    this.root.classList.toggle('is-calm', calm);
+    this.curtain.calm = calm;
+    this.twinkle.calm = calm;
+  }
+
+  private onSettings(now: Settings, before: Settings): void {
+    this.sound.set(now);
+    this.applyMotion();
+    const { stage } = this;
+    if (!stage) return;
+    stage.scene.applyLook(this.look);
+    if (now.quality !== before.quality) stage.setSize(this.measure(), this.low);
+    if (now.words !== before.words) {
+      void this.art?.oops(sfx[now.words].hoppla);
+      const level = this.round?.level ?? menuLevel;
+      // слова допекаются между кадрами; старые листы уберёт следующая смена сцены
+      void stage.shop.prepare(stage.need(level, now.words, this.low)).catch((e: unknown) => console.warn(e));
+    }
+  }
+
+  // ─────────────────────────── ввод ───────────────────────────
+
+  private listen(motion: MediaQueryList): void {
+    const on = <T extends EventTarget>(
+      target: T,
+      type: string,
+      f: (e: never) => void,
+      o?: AddEventListenerOptions,
+    ): void => {
+      target.addEventListener(type, f as EventListener, o);
+      this.cleanup.push(() => target.removeEventListener(type, f as EventListener, o));
+    };
+    const resize = new ResizeObserver(() => this.onResize());
+    resize.observe(this.root);
+    this.cleanup.push(() => resize.disconnect());
+
+    on(window, 'keydown', (e: KeyboardEvent) => this.onKey(e));
+    on(window, 'blur', () => this.pause());
+    on(document, 'visibilitychange', () => {
+      this.sound.sleep(document.hidden);
+      if (document.hidden) this.pause();
+      else this.quality.reset();
+    });
+    // звук просыпается от любого жеста: первым может стать и клавиша
+    for (const type of ['pointerup', 'click', 'touchend'])
+      on(this.root, type, () => this.sound.unlock(), { capture: true, passive: true });
+    on(
+      this.root,
+      'pointerdown',
+      () => {
+        this.host.byKeyboard = false;
+        this.finaleEnd?.();
+      },
+      { capture: true },
+    );
+    let calm = this.settings.now;
+    on(motion, 'change', () => {
+      this.settings.refresh(calm);
+      calm = this.settings.now;
+    });
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    if (this.dead || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      !this.root.contains(target) &&
+      target.matches?.('input, textarea, select, [contenteditable]')
+    )
+      return;
+    this.sound.unlock();
+    this.host.byKeyboard = true;
+
+    const { current } = this.host;
+    if (current && this.mode !== 'intro') {
+      this.host.trap(e);
+      if (e.code === 'Escape' || (e.code === 'KeyP' && current.root.classList.contains('pause'))) {
+        e.preventDefault();
+        current.back?.();
+      } else if ((e.code === 'Enter' || e.code === 'Space') && !this.root.contains(document.activeElement)) {
+        // фокус потерян — Enter всё равно жмёт главное действие
+        e.preventDefault();
+        current.focus?.click();
+      }
+      return;
+    }
+    if (this.mode === 'intro' && (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape')) {
+      e.preventDefault();
+      this.skipIntro();
+      return;
+    }
+    if (this.mode === 'finale') return this.finaleEnd?.();
+    if (this.mode !== 'play' || e.repeat) return;
+
+    const focused = document.activeElement;
+    const native =
+      focused instanceof HTMLButtonElement &&
+      this.root.contains(focused) &&
+      focused.matches(':focus-visible');
+    const digit = /^(?:Digit|Numpad)([1-4])$/.exec(e.code);
+    const arrow = ({ ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3 } as const)[e.code];
+    if (digit) this.panel.press(Number(digit[1]) - 1);
+    else if (arrow !== undefined) this.moveCursor(arrow);
+    else if (e.code === 'Enter' && !native) {
+      if (this.cursor === null) this.moveCursor(0);
+      this.tapCell(this.cursor!);
+    } else if (e.code === 'Space' && !native) this.clearIntent();
+    else if (e.code === 'KeyR') this.rotate();
+    else if (e.code === 'KeyX') this.toggleCrate();
+    else if (e.code === 'KeyF') this.toggleSteam();
+    else if (e.code === 'KeyP' || e.code === 'Escape') this.pause();
+    else return;
+    e.preventDefault();
+  }
+
+  destroy(): void {
+    if (this.dead) return;
+    this.dead = true;
+    this.endRound();
+    clearTimeout(this.resizeTimer);
+    this.cleanup.forEach((f) => f());
+    this.host.close();
+    this.twinkle.stop();
+    this.curtain.destroy();
+    this.sound.destroy();
+    this.stage?.destroy();
+    this.stage = null;
+  }
+}
+
+/** Буквы вырезаются из шрифта, поэтому он нужен раньше всего */
+async function fontsReady(): Promise<void> {
+  const faces = [400, 700, 900].flatMap((w) => [
+    document.fonts.load(`${w} 32px Rubik`, 'Bahnhof'),
+    document.fonts.load(`${w} 32px Rubik`, 'Паровоз'),
+  ]);
+  await Promise.race([Promise.all(faces), new Promise((r) => setTimeout(r, 4000))]);
+}

@@ -20,7 +20,7 @@ import { GROUND_Y, UNIT, wx, wy } from './space';
 type Image = Phaser.GameObjects.Image;
 const hex = (css: string): number => parseInt(css.slice(1), 16);
 /** Крыло: вверх, наискосок, горизонтально (план 2.7.1) */
-const ARM: Record<SignalColor, number> = { green: -1.36, yellow: -0.72, red: 0 };
+export const ARM: Record<SignalColor, number> = { green: -1.36, yellow: -0.72, red: 0 };
 const ADD = Phaser.BlendModes.ADD;
 
 export interface HintOptions {
@@ -29,7 +29,7 @@ export interface HintOptions {
 }
 
 /** Семафор: столбик, крыло и огонь на клетке обрыва (план 8.2, 8.3) */
-class Semaphore {
+export class Semaphore {
   private readonly post: Image;
   private readonly shade: Image;
   private readonly arm: Image;

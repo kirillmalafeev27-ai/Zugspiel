@@ -107,6 +107,21 @@ export const balance = {
     rebakeRatio: 1.3,
   },
 
+  /** Раскладка панелей, CSS px (план 11.1) */
+  layout: {
+    landscapeRatio: 1.2,
+    gapMin: 10,
+    gapMax: 14,
+    hud: 66,
+    hudWide: 82,
+    hudCompact: 50,
+    /** экран ниже этого — тесный */
+    compactHeight: 740,
+    questionWidth: 0.34,
+    questionMaxWidth: 620,
+    questionMaxHeight: 640,
+  },
+
   /** Производительность (план 13.6) */
   quality: {
     maxParticles: 120,
@@ -116,6 +131,7 @@ export const balance = {
     texelsPerCellLow: 96,
     maxTexelsPerCell: 224,
     maxDpr: 2,
+    lowDpr: 1.5,
     /** лучей на затенение живых моделей */
     aoRays: 72,
     /** бюджет запекания: сколько можно потратить и ниже какого числа проходов не опускаться */

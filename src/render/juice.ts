@@ -1,3 +1,4 @@
+import { bellRate } from '../audio/presets';
 import type { Sound } from '../audio/types';
 import { balance } from '../config/balance';
 import type { Cell } from '../core/board';
@@ -131,9 +132,6 @@ export class Juice {
         p.shake(2);
         break;
       }
-      case 'STEP':
-        sound.play('sparkle', { volume: 0 });
-        break;
       case 'SPEED':
         this.say('schneller', wx(train.loco.x), wy(train.loco.y));
         if (train.mood === 'ride') this.moodFor('fast', 2200);
@@ -207,7 +205,7 @@ export class Juice {
       (i) => {
         train.pegs[slot]![i] = 1;
         const s = train.seat(slot, i);
-        sound.play('ding', { pan: pan(s.x), rate: 1 + seated * 0.16 });
+        sound.play('ding', { pan: pan(s.x), rate: bellRate(seated) });
         if (!this.calm)
           anim.run(320, (u) => (train.pegHop[slot]![i] = Math.sin(u * Math.PI) * 0.14), {
             ease: ease.linear,
@@ -222,7 +220,7 @@ export class Juice {
   }
 
   private arrive(state: GameState, tight: boolean): void {
-    const { train, sound, particles, anim, pan, world } = this.p;
+    const { train, sound, particles, anim, pan } = this.p;
     train.mood = 'arrive';
     const { x, y } = this.at(state.level.station.cell);
     sound.tension('calm');
@@ -230,7 +228,6 @@ export class Juice {
     anim.after(500, () => sound.play('bell', { pan: pan(x) }));
     this.say(tight ? 'knapp' : 'angekommen', x, y, { size: 1.15, hold: 1.7 });
     anim.after(420, () => particles.confetti(x, y - UNIT * 0.3, this.calm ? 10 : 36));
-    void world;
   }
 
   private crash(): void {

@@ -17,8 +17,8 @@ export const CAR = {
   pegScale: 0.84,
 } as const;
 
-/** Вагон с тремя лунками; `group` — кто в нём поедет */
-export function carMesh(index: 0 | 1): MeshBuilder {
+/** Вагон с тремя лунками; `seated` — скольких пассажиров показать (для неподвижных картинок) */
+export function carMesh(index: 0 | 1, seated = 3): MeshBuilder {
   const m = new MeshBuilder();
   const { blue, cream, roof } = palette.cars;
   const [main, trim] = index === 0 ? [blue, cream] : [cream, blue];
@@ -79,7 +79,7 @@ export function carMesh(index: 0 | 1): MeshBuilder {
   );
 
   // пассажиры: те же фигурки, что ждали на платформе
-  CAR.seats.forEach((x, i) => {
+  CAR.seats.slice(0, seated).forEach((x, i) => {
     const look = PASSENGERS[index * 3 + i]!;
     m.withBone(CAR_BONE.peg1 + i, () => {
       m.group({ at: [x, 0, CAR.seatZ], scale: CAR.pegScale }, () => {

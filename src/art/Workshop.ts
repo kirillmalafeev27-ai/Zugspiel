@@ -60,7 +60,8 @@ export class Workshop {
   private landscape: boolean | null = null;
   private level = '';
   private words: SfxLang | null = null;
-  private table: CellRect | null = null;
+  /** испечённый кусок стола, в клетках */
+  table: CellRect | null = null;
   private modelsPpu = 0;
   /** только для тестов: сколько проходов света делать */
   samples: number | null = null;
@@ -79,6 +80,11 @@ export class Workshop {
   /** Нужно ли что-нибудь допечь */
   ready(need: ArtNeed): boolean {
     return this.plan(need).length === 0 && this.modelsPpu > 0;
+  }
+
+  /** Печь придётся почти всё: сменилась ориентация или заметно — размер клетки */
+  isStale(need: ArtNeed): boolean {
+    return !this.sharp(need.ppu) || this.landscape !== need.o.landscape;
   }
 
   private sharp(ppu: number): boolean {
@@ -164,5 +170,5 @@ export class Workshop {
 }
 
 const levelKey = (n: ArtNeed): string => `${n.level.id}:${n.level.seed}:${n.o.landscape}`;
-/** Запас стола вокруг экрана: камера вздрагивает и наезжает */
-const grow = (r: CellRect): CellRect => ({ x: r.x - 0.3, y: r.y - 0.3, w: r.w + 0.6, h: r.h + 0.6 });
+/** Запас стола вокруг экрана: камера вздрагивает, а панель браузера на телефоне то прячется, то нет */
+const grow = (r: CellRect): CellRect => ({ x: r.x - 0.3, y: r.y - 1, w: r.w + 0.6, h: r.h + 2 });

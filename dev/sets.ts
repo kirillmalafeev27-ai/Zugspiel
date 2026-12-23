@@ -127,3 +127,51 @@ sets.words = () =>
     );
     return { mesh: m, camera: TOP_CAMERA };
   });
+import { FIELD_CAMERA, FRONT_CAMERA, WORD_CAMERA } from '../src/shared/toy3d/engine';
+import {
+  crateBoxMesh,
+  driverPortraitMesh,
+  knobMesh,
+  levelCubeMesh,
+  lockMesh,
+  skinMesh,
+  starMesh,
+  carPictureMesh,
+  personPictureMesh,
+} from '../src/art/recipes/ui';
+const flat = { camera: TOP_CAMERA };
+sets.ui = () => [
+  { mesh: skinMesh('board', 5.8, 5), ...flat },
+  { mesh: skinMesh('sign', 5.4, 1.2), ...flat },
+  { mesh: skinMesh('plaque', 5.2, 0.6), ...flat },
+  { mesh: skinMesh('bar', 2.6, 0.9), ...flat },
+  { mesh: skinMesh('bar:good', 2.6, 0.9), ...flat },
+  { mesh: skinMesh('bar:bad', 2.6, 0.9), ...flat },
+  { mesh: skinMesh('tray', 2.5, 1.02), ...flat },
+  { mesh: skinMesh('pegs', 1.1, 0.8), ...flat },
+  { mesh: skinMesh('clock', 0.8, 0.8), ...flat },
+  { mesh: skinMesh('button:blue', 3.6, 0.95), ...flat },
+  { mesh: skinMesh('button:birch', 2.6, 0.85), ...flat },
+  { mesh: skinMesh('button:purple', 2.6, 0.85), ...flat },
+  { mesh: skinMesh('round', 0.75, 0.75), ...flat },
+  { mesh: skinMesh('round:birch', 0.75, 0.75), ...flat },
+];
+sets.ui2 = () => [
+  { mesh: skinMesh('card', 4.6, 3.4), ...flat },
+  { mesh: skinMesh('photo', 3, 2.2), ...flat },
+  { mesh: skinMesh('bubble', 4, 1.6), ...flat },
+  { mesh: skinMesh('groove', 3, 0.3), ...flat },
+  { mesh: skinMesh('chip', 1.4, 0.5), ...flat },
+  { mesh: crateBoxMesh(), camera: FIELD_CAMERA },
+  { mesh: levelCubeMesh('1', palette.people.blue, 3, true), camera: FIELD_CAMERA },
+  { mesh: levelCubeMesh('4', palette.people.purple, 1, true), camera: FIELD_CAMERA },
+  { mesh: levelCubeMesh('6', palette.people.brown, 0, false), camera: FIELD_CAMERA },
+  { mesh: levelCubeMesh('∞', palette.loco.body, 2, true), camera: FIELD_CAMERA },
+  { mesh: lockMesh(), camera: FIELD_CAMERA },
+  { mesh: starMesh(true), camera: WORD_CAMERA },
+  { mesh: starMesh(false), camera: WORD_CAMERA },
+  { mesh: driverPortraitMesh(), camera: FRONT_CAMERA, ppu: 300 },
+  { mesh: carPictureMesh(0, 2), camera: FIELD_CAMERA },
+  { mesh: personPictureMesh(1), camera: FRONT_CAMERA },
+  { mesh: knobMesh(), ...flat },
+];

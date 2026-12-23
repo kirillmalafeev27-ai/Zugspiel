@@ -3,7 +3,7 @@ import type { ArtFactory } from '../art/ArtFactory';
 import { silence, type Sound } from '../audio/types';
 import { balance } from '../config/balance';
 import type { Cell, Level } from '../core/board';
-import type { GameEvent } from '../core/events';
+import type { GameEvent, SignalColor } from '../core/events';
 import { mulberry32 } from '../core/rng';
 import type { GameState } from '../core/state';
 import { speedRatio } from '../core/train';
@@ -11,7 +11,7 @@ import type { Round } from '../game/Round';
 import { Animator, ease } from '../render/anim';
 import { Atmosphere } from '../render/Atmosphere';
 import { Glints } from '../render/Glints';
-import { HintsView } from '../render/HintsView';
+import { HintsView, Semaphore } from '../render/HintsView';
 import { Juice } from '../render/juice';
 import { createLayers, destroyLayers, type Layers } from '../render/layers';
 import { menuLevel, menuLoop, menuPieces } from '../render/menuLevel';
@@ -58,6 +58,50 @@ export function cellSizeFor(field: CssRect, cols: number, rows: number): number 
   const byWidth = field.w / (cols + 0.4 + v.sideCells * 2);
   const byHeight = field.h / ((rows + 0.4) * GROUND_Y + v.headCells + v.footCells);
   return Math.max(v.minCellPx, Math.min(v.maxCellPx, byWidth, byHeight));
+}
+
+/** Что видно на канве при полном поле: масштаб камеры и прямоугольник стола */
+export interface Frame {
+  /** клетка, CSS px */
+  cell: number;
+  zoom: number;
+  /** середина кадра и его размеры, единицы мира */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** середина поля: с запасом сверху под высокие предметы */
+  field: { x: number; y: number };
+}
+
+export function frameOf(view: Viewport, o: Orientation): Frame {
+  const { w, h, dpr, field } = view;
+  const v = balance.view;
+  const cell = cellSizeFor(field, o.cols, o.rows);
+  const zoom = (cell * dpr) / UNIT;
+  const top = wy(-0.7) - v.headCells * UNIT;
+  const bottom = wy(o.rows - 0.3) + v.footCells * UNIT;
+  const mid = { x: wx((o.cols - 1) / 2), y: (top + bottom) / 2 };
+  return {
+    cell,
+    zoom,
+    x: mid.x + ((w / 2 - (field.x + field.w / 2)) * dpr) / zoom,
+    y: mid.y + ((h / 2 - (field.y + field.h / 2)) * dpr) / zoom,
+    w: (w * dpr) / zoom,
+    h: (h * dpr) / zoom,
+    field: mid,
+  };
+}
+
+/** Видимая часть стола в клетках: под неё печётся столешница */
+export function tableOf(view: Viewport, o: Orientation): CssRect {
+  const f = frameOf(view, o);
+  return {
+    x: (f.x - f.w / 2) / UNIT,
+    y: cellY(f.y - f.h / 2),
+    w: f.w / UNIT,
+    h: f.h / (UNIT * GROUND_Y),
+  };
 }
 
 /**
@@ -287,27 +331,30 @@ export class GameScene extends Phaser.Scene {
     return cellSizeFor(this.view.field, this.o.cols, this.o.rows);
   }
 
-  /** Середина поля в мире: с запасом сверху под высокие предметы */
-  private get fieldCentre(): { x: number; y: number } {
-    const v = balance.view;
-    const top = wy(-0.7) - v.headCells * UNIT;
-    const bottom = wy(this.o.rows - 0.3) + v.footCells * UNIT;
-    return { x: wx((this.o.cols - 1) / 2), y: (top + bottom) / 2 };
-  }
+  /** Стол, который испечён: наезд камеры не должен показать его край. В клетках. */
+  table: CssRect | null = null;
 
   private place(): void {
     const { w, h, dpr, field } = this.view;
     const cam = this.cameras.main;
     cam.setSize(w * dpr, h * dpr);
+    const base = frameOf(this.view, this.o);
     const f = this.focus;
-    const base = (this.cellPx * dpr) / UNIT;
-    const zoom = base * (1 + f.k * 0.75);
-    const c = this.fieldCentre;
+    const zoom = base.zoom * (1 + f.k * 0.75);
+    const vw = (w * dpr) / zoom;
+    const vh = (h * dpr) / zoom;
     // точка мира, которая должна оказаться в середине области поля
-    const px = c.x + (f.x - c.x) * f.k;
-    const py = c.y + (f.y - c.y) * f.k;
-    const dx = ((w / 2 - (field.x + field.w / 2)) * dpr) / zoom;
-    const dy = ((h / 2 - (field.y + field.h / 2)) * dpr) / zoom;
+    const px = base.field.x + (f.x - base.field.x) * f.k;
+    const py = base.field.y + (f.y - base.field.y) * f.k;
+    let x = px + ((w / 2 - (field.x + field.w / 2)) * dpr) / zoom;
+    let y = py + ((h / 2 - (field.y + field.h / 2)) * dpr) / zoom;
+    const t = this.table;
+    if (t && f.k > 0) {
+      const within = (at: number, half: number, lo: number, hi: number): number =>
+        hi - lo > half * 2 ? Math.min(hi - half, Math.max(lo + half, at)) : at;
+      x = within(x, vw / 2, t.x * UNIT, (t.x + t.w) * UNIT);
+      y = within(y, vh / 2, wy(t.y), wy(t.y + t.h));
+    }
     let sx = 0;
     let sy = 0;
     if (this.quake > 0.05) {
@@ -316,16 +363,11 @@ export class GameScene extends Phaser.Scene {
       sy = Math.cos(this.quakeT * 117) * k;
     }
     cam.setZoom(zoom);
-    cam.centerOn(px + dx + sx, py + dy + sy);
-    const vw = (w * dpr) / zoom;
-    const vh = (h * dpr) / zoom;
-    this.atmosphere.fit(px + dx - vw / 2, py + dy - vh / 2, vw, vh);
-    this.words.bounds = {
-      x0: c.x - ((field.w * dpr) / base / 2) * 0.99,
-      x1: c.x + ((field.w * dpr) / base / 2) * 0.99,
-      y0: c.y - ((field.h * dpr) / base / 2) * 0.99,
-      y1: c.y + ((field.h * dpr) / base / 2) * 0.99,
-    };
+    cam.centerOn(x + sx, y + sy);
+    this.atmosphere.fit(x - vw / 2, y - vh / 2, vw, vh);
+    const c = base.field;
+    const half = { x: ((field.w * dpr) / base.zoom / 2) * 0.99, y: ((field.h * dpr) / base.zoom / 2) * 0.99 };
+    this.words.bounds = { x0: c.x - half.x, x1: c.x + half.x, y0: c.y - half.y, y1: c.y + half.y };
   }
 
   private shake(px: number): void {
@@ -333,7 +375,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private pan(x: number): number {
-    const c = this.fieldCentre.x;
+    const c = wx((this.o.cols - 1) / 2);
     return Math.max(-0.8, Math.min(0.8, (x - c) / (this.o.cols * UNIT * 0.6)));
   }
 
@@ -372,6 +414,34 @@ export class GameScene extends Phaser.Scene {
     return { x: (wx(x) - v.x) * k, y: (wy(y, 0.35) - v.y) * k, w: UNIT * k, h: UNIT * k };
   }
 
+  /**
+   * Снимок на память: кусок кадра вокруг паровоза. Берётся с канвы после отрисовки; если кадров
+   * нет (вкладка скрыта), вернёт null.
+   */
+  snapshot(aspect: number): Promise<HTMLImageElement | null> {
+    const { w, h, dpr } = this.view;
+    const at = this.trainRect();
+    const width = Math.min(w, h * aspect, this.cellPx * 4.7);
+    const height = width / aspect;
+    const x = Math.min(w - width, Math.max(0, at.x - width / 2));
+    const y = Math.min(h - height, Math.max(0, at.y - height * 0.56));
+    return new Promise((resolve) => {
+      const late = setTimeout(() => resolve(null), 600);
+      this.renderer.snapshotArea(
+        Math.round(x * dpr),
+        Math.round(y * dpr),
+        Math.round(width * dpr),
+        Math.round(height * dpr),
+        (image) => {
+          clearTimeout(late);
+          resolve(image instanceof HTMLImageElement ? image : null);
+        },
+        'image/jpeg',
+        0.92,
+      );
+    });
+  }
+
   // ─────────────────────────── раунд ───────────────────────────
 
   /** Интро: камера показывает вокзал, потом депо, потом всё поле (план 11.5.3) */
@@ -398,6 +468,11 @@ export class GameScene extends Phaser.Scene {
       },
       { ease: ease.linear, key: 'intro', done },
     );
+  }
+
+  /** камера ещё летит: места клеток на экране меняются */
+  get flying(): boolean {
+    return this.focus.k > 0.001;
   }
 
   skipIntro(): void {
@@ -445,6 +520,25 @@ export class GameScene extends Phaser.Scene {
     return this.path.distance(i, Math.min(1, Math.max(0, f)));
   }
 
+  /** Для теста читаемости (план 8.4): лишние семафоры и снимок всей канвы */
+  exhibit(list: readonly { cell: Cell; color: SignalColor }[]): void {
+    for (const { cell, color } of list) {
+      const s = new Semaphore(this, this.art, this.layers, this.anim);
+      s.moveTo(this.o.at(cell), true);
+      s.setColor(color, true);
+      s.update(0);
+      this.exhibits.push(s);
+    }
+  }
+  private readonly exhibits: Semaphore[] = [];
+  picture(): Promise<HTMLImageElement> {
+    return new Promise((resolve, reject) =>
+      this.renderer.snapshot((image) =>
+        image instanceof HTMLImageElement ? resolve(image) : reject(new Error('Снимок не удался')),
+      ),
+    );
+  }
+
   setCursor(cell: Cell | null): void {
     this.cursorCell = cell;
     if (this.world && this.round) this.hints.setCursor(cell);
@@ -469,8 +563,8 @@ export class GameScene extends Phaser.Scene {
     }
 
     let s: number;
-    let speed = 1;
-    let moving = false;
+    let speed: number;
+    let moving: boolean;
     if (round) {
       const { state } = round;
       if (this.finale) this.finale.t += dt;
