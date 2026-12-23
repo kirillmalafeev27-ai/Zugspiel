@@ -3,7 +3,7 @@ import type { ArtFactory } from '../art/ArtFactory';
 import { keys } from '../art/manifest';
 import { SEMAPHORE } from '../art/recipes/semaphore';
 import { balance } from '../config/balance';
-import { palette } from '../config/palette';
+import { hex, palette } from '../config/palette';
 import type { Cell } from '../core/board';
 import type { SignalColor } from '../core/events';
 import { ROTATIONS, rotFor, type Piece } from '../core/pieces';
@@ -18,10 +18,9 @@ import { soft } from './softTextures';
 import { GROUND_Y, UNIT, wx, wy } from './space';
 
 type Image = Phaser.GameObjects.Image;
-const hex = (css: string): number => parseInt(css.slice(1), 16);
 /** Крыло: вверх, наискосок, горизонтально (план 2.7.1) */
 export const ARM: Record<SignalColor, number> = { green: -1.36, yellow: -0.72, red: 0 };
-const ADD = Phaser.BlendModes.ADD;
+const { ADD, NORMAL } = Phaser.BlendModes;
 
 export interface HintOptions {
   /** подсказки включены в настройках; уровень может разрешать меньше */
@@ -173,10 +172,14 @@ export class Semaphore {
       .setTint(tint)
       .setAlpha(beat * power * this.strength);
     this.halo.setDisplaySize(UNIT * 1.05, UNIT * 1.05);
+    // красный свет, сложенный с зелёным фетром, вышел бы жёлтым и спорил бы с огнём:
+    // тёплые пятна ложатся поверх, как краска, и только зелёное складывается
+    const pool = { green: 0.26, yellow: 0.52, red: 0.68 }[this.color];
     this.pool
       .setVisible(!this.plain)
+      .setBlendMode(this.color === 'green' ? ADD : NORMAL)
       .setTint(tint)
-      .setAlpha(beat * power * 0.42 * this.strength);
+      .setAlpha(beat * pool * this.strength);
     this.pool.setDisplaySize(UNIT * 1.7, UNIT * 1.7 * GROUND_Y);
   }
 

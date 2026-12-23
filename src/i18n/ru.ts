@@ -4,7 +4,9 @@ import { plural } from '../shared/i18n/plural';
 export const ru = {
   title: 'Паровоз',
   subtitle: 'Die Holzeisenbahn',
-  loading: 'Расставляем игрушки…',
+  loading: 'Расставляем игрушки',
+  /** табличка на экране загрузки: первое немецкое слово игры */
+  loadingSign: 'Lädt…',
   play: 'Играть',
   back: 'Назад',
   menu: 'В меню',

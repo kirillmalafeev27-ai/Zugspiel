@@ -90,7 +90,12 @@ export class Loading {
       },
       el('p', { class: 'loading__title', text: ru.title }),
       el('div', { class: 'loading__track' }, engine),
-      this.what,
+      el(
+        'div',
+        { class: 'loading__now' },
+        el('p', { class: 'loading__sign', text: ru.loadingSign, attrs: { lang: 'de' } }),
+        this.what,
+      ),
       fact,
     );
     this.progress(0);

@@ -393,7 +393,8 @@
 .question__does {
   overflow: hidden;
   color: #2a3a63;
-  font-size: 16px;
+  /* на телефоне чуть мельче: слова не должны касаться росписи по краям таблички */
+  font-size: min(16px, 3.85vw);
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1289,9 +1290,17 @@
   justify-content: center;
   gap: 26px;
   padding: 24px;
+  /* тот же стол, что в игре, но в сумерках: лампа ещё разгорается */
   background:
-    radial-gradient(90% 70% at 50% 40%, rgba(255, 226, 170, 0.34), rgba(60, 34, 24, 0.62) 95%),
-    repeating-linear-gradient(1.2deg, rgba(120, 80, 44, 0.09) 0 2px, transparent 2px 9px), #c19a69;
+    radial-gradient(75% 48% at 46% 27%, rgba(255, 222, 158, 0.5), transparent 100%),
+    radial-gradient(130% 105% at 46% 30%, transparent 28%, rgba(43, 22, 32, 0.66) 100%),
+    repeating-linear-gradient(
+      180deg,
+      rgba(58, 32, 14, 0.5) 0 1.5px,
+      rgba(255, 236, 196, 0.16) 1.5px 3px,
+      transparent 3px 124px
+    ),
+    repeating-linear-gradient(1.2deg, rgba(90, 56, 28, 0.1) 0 2px, transparent 2px 9px), #9a744b;
   transition: opacity 0.45s ease;
 }
 .loading.is-gone {
@@ -1374,6 +1383,7 @@
   }
 }
 .loading.is-failed .loading__track,
+.loading.is-failed .loading__sign,
 .loading.is-failed .loading__tip {
   display: none;
 }
@@ -1395,6 +1405,26 @@
 .loading__tip [lang='de'] {
   font-weight: 700;
   color: #fff;
+}
+.loading__now {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+/* крашеная дощечка с кремовой каймой — как на доске с заданием */
+.loading__sign {
+  padding: 5px 22px 7px;
+  border-radius: 9px;
+  background: linear-gradient(#364a72, #283752);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    inset 0 0 0 3px #2b3a55,
+    inset 0 0 0 4.5px #e9dcc0,
+    0 2px 0 #1d2739,
+    0 8px 14px rgba(60, 30, 12, 0.45);
+  color: #fdf6e6;
+  font-size: 18px;
+  font-weight: 700;
 }
 .loading__what {
   color: #ffe9c0;
