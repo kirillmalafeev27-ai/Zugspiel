@@ -1,6 +1,17 @@
 import { palette } from '../../config/palette';
-import { opposite, sidesOf, type Piece } from '../../core/pieces';
-import { MeshBuilder, beech, mixCss, woodGrain, type V2, type V3 } from '../../shared/woodKit';
+import { sidesOf, type Piece } from '../../core/pieces';
+import {
+  MeshBuilder,
+  beech,
+  brass,
+  felt,
+  glow,
+  mixCss,
+  stitchLine,
+  woodGrain,
+  type V2,
+  type V3,
+} from '../../shared/woodKit';
 
 /** Размеры доски рельсов в клетках: полуширина, высота, пазы. Колёса паровоза стоят в этих пазах. */
 export const RAIL = {
@@ -146,7 +157,6 @@ export function trackMesh(piece: Piece, seed: number): MeshBuilder {
     crossing(m);
   }
   for (const side of sidesOf(piece)) lock(m, side);
-  void opposite;
   return m;
 }
 
@@ -227,4 +237,112 @@ function crossing(m: MeshBuilder): void {
       });
     });
   }
+}
+
+/** Контур куска, отодвинутый от кромки на `out` */
+function outline(piece: Piece, out: number): V2[] {
+  const w = W + out;
+  const e = 0.5 - 0.012;
+  if (piece.kind === 'cross') {
+    return [
+      [-w, -e],
+      [w, -e],
+      [w, -w],
+      [e, -w],
+      [e, w],
+      [w, w],
+      [w, e],
+      [-w, e],
+      [-w, w],
+      [-e, w],
+      [-e, -w],
+      [-w, -w],
+    ];
+  }
+  if (piece.kind === 'straight') {
+    const p: V2[] = [
+      [-w, -e],
+      [w, -e],
+      [w, e],
+      [-w, e],
+    ];
+    return piece.rot === 0 ? p : p.map(([x, y]): V2 => [-y, x]);
+  }
+  const p: V2[] = [];
+  const n = 20;
+  for (let i = 0; i <= n; i++) {
+    const a = Math.PI - 0.024 - (i / n) * (Math.PI / 2 - 0.048);
+    p.push([0.5 + Math.cos(a) * (0.5 + w), -0.5 + Math.sin(a) * (0.5 + w)]);
+  }
+  for (let i = n; i >= 0; i--) {
+    const a = Math.PI - 0.06 - (i / n) * (Math.PI / 2 - 0.12);
+    p.push([0.5 + Math.cos(a) * (0.5 - w), -0.5 + Math.sin(a) * (0.5 - w)]);
+  }
+  const c = Math.cos((piece.rot * Math.PI) / 2);
+  const s = Math.sin((piece.rot * Math.PI) / 2);
+  return p.map(([x, y]): V2 => [x * c - y * s, x * s + y * c]);
+}
+
+/** Призрак: белая прерывистая строчка вокруг будущего куска */
+export function ghostMesh(piece: Piece): MeshBuilder {
+  const m = new MeshBuilder();
+  stitchLine(m, outline(piece, 0.035), glow(palette.ghost), {
+    length: 0.115,
+    gap: 0.075,
+    r: 0.021,
+    z: 0.012,
+    closed: true,
+  });
+  return m;
+}
+
+/** Строчка подсказки: по оси пути, светлой ниткой */
+export function hintMesh(piece: Piece): MeshBuilder {
+  const m = new MeshBuilder();
+  const path: V2[] = [];
+  if (piece.kind === 'curve') {
+    const r = piece.rot * (Math.PI / 2);
+    for (let i = 0; i <= 16; i++) {
+      const a = Math.PI - (i / 16) * (Math.PI / 2);
+      const x = 0.5 + Math.cos(a) * 0.5;
+      const y = -0.5 + Math.sin(a) * 0.5;
+      path.push([x * Math.cos(r) - y * Math.sin(r), x * Math.sin(r) + y * Math.cos(r)]);
+    }
+  } else
+    path.push(
+      ...(piece.rot === 0
+        ? ([
+            [0, -0.5],
+            [0, 0.5],
+          ] as V2[])
+        : ([
+            [-0.5, 0],
+            [0.5, 0],
+          ] as V2[])),
+    );
+  const thread = felt(mixCss(palette.felt.stitch, palette.people.white, 0.72), { rough: 0.7, grain: 0.3 });
+  stitchLine(m, path, thread, { length: 0.15, gap: 0.1, r: 0.027, z: 0.008 });
+  return m;
+}
+
+/** Рамка-курсор для клавиатуры: четыре латунных уголка */
+export function cursorMesh(): MeshBuilder {
+  const m = new MeshBuilder();
+  m.use(brass(palette.loco.brass, { rough: 0.16 }));
+  for (let q = 0; q < 4; q++) {
+    m.group({ rz: (q * Math.PI) / 2 }, () => {
+      m.tube(
+        [
+          [-0.455, -0.24, 0.03],
+          [-0.455, -0.4, 0.03],
+          [-0.44, -0.44, 0.03],
+          [-0.4, -0.455, 0.03],
+          [-0.24, -0.455, 0.03],
+        ],
+        0.024,
+        8,
+      );
+    });
+  }
+  return m;
 }

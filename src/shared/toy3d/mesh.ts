@@ -114,7 +114,16 @@ export function roundProfile(points: readonly V2[], r: number, segs = 3): V2[] {
   return out;
 }
 
+/** Сколько граней взять вместо seg при текущей подробности */
+const facets = (seg: number, least = 8): number =>
+  Math.max(Math.min(seg, least), Math.round(seg * MeshBuilder.detail));
+
 export class MeshBuilder {
+  /**
+   * Подробность круглых деталей: мелкой фигурке на телефоне хватает половины граней,
+   * а сборка сеток идёт заметно быстрее.
+   */
+  static detail = 1;
   private readonly pos: number[] = [];
   private readonly loc: number[] = [];
   private readonly nrm: number[] = [];
@@ -201,7 +210,8 @@ export class MeshBuilder {
    * `round` — радиус скругления кромок.
    */
   lathe(profile: readonly V2[], { round = 0.012, seg = 28, crease = 0.72, arcs = 3 } = {}): this {
-    const pts = roundProfile(profile, round, arcs);
+    seg = facets(seg);
+    const pts = roundProfile(profile, round, MeshBuilder.detail < 0.8 ? Math.min(arcs, 2) : arcs);
     const n = pts.length;
     const normals: V2[] = [];
     for (let i = 0; i < n - 1; i++) {
@@ -254,7 +264,8 @@ export class MeshBuilder {
 
   /** Эллипсоид с центром в начале координат */
   ellipsoid(rx: number, ry = rx, rz = rx, seg = 20): this {
-    const rows = Math.max(6, Math.round(seg * 0.6));
+    seg = facets(seg);
+    const rows = Math.max(5, Math.round(seg * 0.6));
     const base = this.vertexCount;
     for (let i = 0; i <= rows; i++) {
       const v = (i / rows) * Math.PI;
@@ -321,6 +332,7 @@ export class MeshBuilder {
 
   /** Трубка по точкам с круглыми концами */
   tube(points: readonly V3[], radius: number | ((t: number) => number), seg = 10, flat = 1): this {
+    seg = facets(seg, 5);
     const n = points.length;
     const r = typeof radius === 'number' ? () => radius : radius;
     const tangents = points.map((_, i) =>
@@ -370,6 +382,8 @@ export class MeshBuilder {
 
   /** Кольцо вокруг оси z */
   torus(R: number, r: number, seg = 28, sides = 10): this {
+    seg = facets(seg);
+    sides = facets(sides, 5);
     const base = this.vertexCount;
     for (let i = 0; i <= seg; i++) {
       const u = (i / seg) * Math.PI * 2;

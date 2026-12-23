@@ -130,8 +130,13 @@ export function pondMesh(cells: PondShape, seed: number): MeshBuilder {
 }
 
 /** Деревянная уточка: клюв не оранжевый — этот цвет занят шарфом героя */
-export function duckMesh(): MeshBuilder {
+export function duckMesh(left = false): MeshBuilder {
   const m = new MeshBuilder();
+  m.group({ rz: left ? Math.PI - 0.25 : 0.25 }, () => duck(m));
+  return m;
+}
+
+function duck(m: MeshBuilder): void {
   const W = palette.people;
   const body = enamel(W.white, { rough: 0.12, grain: 0.3, axis: 'x' });
   m.use(body);
@@ -151,5 +156,4 @@ export function duckMesh(): MeshBuilder {
   m.use(enamel('#1d1714', { rough: 0.05, grain: 0 }));
   for (const s of [-1, 1])
     m.group({ at: [0.137, s * 0.043, 0.222] }, () => m.ellipsoid(0.0095, 0.0085, 0.011, 10));
-  return m;
 }

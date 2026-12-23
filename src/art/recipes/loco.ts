@@ -32,6 +32,8 @@ export const LOCO_BONE = {
   flag: 10,
   scarf: 11,
   chimney: 12,
+  /** дышло другого борта: пальцы смотрят в противоположную сторону */
+  rodsFar: 13,
 } as const;
 
 /** Размеры паровоза в клетках. Нос смотрит вдоль +x, начало координат — середина на полотне. */
@@ -46,11 +48,13 @@ export const LOCO = {
   railZ: 0.05,
   crank: 0.052,
   chimney: [0.31, 0, 0.8] as V3,
+  /** сухопарник: латунный колпак на котле, на нём играет блик */
+  dome: [0.1, 0, 0.62] as V3,
   driver: [-0.285, 0, 0.24] as V3,
   headZ: 0.63,
   shoulder: 0.46,
 } as const;
-const AXLE_Z = LOCO.railZ + LOCO.wheelR;
+export const AXLE_Z = LOCO.railZ + LOCO.wheelR;
 
 /** Колесо: ось вдоль y, наружная сторона — к +y */
 export function wheel(
@@ -309,17 +313,17 @@ export function locoMesh(): MeshBuilder {
     m.withBone(LOCO_BONE.wheel1 + i, () => axle(m, x, AXLE_Z, LOCO.wheelR, y, LOCO.crank)),
   );
   m.withBone(LOCO_BONE.pilot, () => axle(m, LOCO.pilotX, LOCO.railZ + LOCO.pilotR, LOCO.pilotR, y));
-  // дышла: в исходной позе палец смотрит вдоль +x
-  m.withBone(LOCO_BONE.rods, () => {
-    m.use(gold);
-    const a = LOCO.axles[0] + LOCO.crank;
-    const b = LOCO.axles[2] + LOCO.crank;
-    m.group({ at: [(a + b) / 2, y + 0.044, AXLE_Z - 0.012] }, () => m.box(b - a + 0.05, 0.014, 0.024, 0.006));
-    // с другой стороны палец — напротив
-    m.group({ at: [(a + b) / 2 - 0, -y - 0.044, AXLE_Z - 0.012] }, () =>
-      m.box(b - a + 0.05, 0.014, 0.024, 0.006),
-    );
-  });
+  // дышла: в исходной позе палец ближнего борта смотрит вдоль +x, дальнего — назад
+  for (const side of [1, -1]) {
+    m.withBone(side > 0 ? LOCO_BONE.rods : LOCO_BONE.rodsFar, () => {
+      m.use(gold);
+      const a = LOCO.axles[0] + side * LOCO.crank;
+      const b = LOCO.axles[2] + side * LOCO.crank;
+      m.group({ at: [(a + b) / 2, side * (y + 0.044), AXLE_Z - 0.012] }, () =>
+        m.box(b - a + 0.05, 0.014, 0.024, 0.006),
+      );
+    });
+  }
 
   driver(m);
   return m;

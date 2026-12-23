@@ -45,6 +45,8 @@ export const GROUND_Y = 0.866;
 export const HEIGHT_Y = 0.677;
 /** Строго сверху — для табличек, досок и букв интерфейса */
 export const TOP_CAMERA: Camera = { right: [1, 0, 0], up: [0, -1, 0], fwd: [0, 0, 1] };
+/** Чуть спереди — для деревянных букв: видна толщина брусков */
+export const WORD_CAMERA = tilted(1.02);
 /** Почти спереди — для портретов и значков */
 export const FRONT_CAMERA = tilted(0.42);
 

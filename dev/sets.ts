@@ -34,20 +34,38 @@ void compose;
 void rotation;
 void MeshBuilder;
 sets.train = () => [{ mesh: locoMesh() }, { mesh: carMesh(0) }, { mesh: carMesh(1) }];
-import { stationMesh } from '../src/art/recipes/station';
+import { stationMesh, stationPortalMesh } from '../src/art/recipes/station';
+import { paintPotMesh, spoolMesh, tableMesh, toyBlockMesh } from '../src/art/recipes/table';
+import { palette } from '../src/config/palette';
 import { depotMesh, gateMesh } from '../src/art/recipes/depot';
 import { platformMesh, platformSignMesh } from '../src/art/recipes/platform';
 import { semaphoreArmMesh, semaphoreLampMesh, semaphorePostMesh } from '../src/art/recipes/semaphore';
 import { duckMesh, pondMesh } from '../src/art/recipes/pond';
-sets.station = () => [{ mesh: stationMesh(1, [true, true]) }, { mesh: stationMesh(0, [false, true]) }];
+sets.station = () => [
+  { mesh: stationMesh(1, [true, true], 'back') },
+  { mesh: stationMesh(1, [true, true], 'front') },
+  { mesh: stationMesh(0, [false, true], 'back') },
+  { mesh: stationMesh(0, [true, true], 'front') },
+  { mesh: stationPortalMesh() },
+];
 sets.depot = () => [
-  { mesh: depotMesh(0) },
-  { mesh: depotMesh(1) },
+  { mesh: depotMesh(0, 'back') },
+  { mesh: depotMesh(0, 'front') },
+  { mesh: depotMesh(1, 'back') },
+  { mesh: depotMesh(1, 'front') },
   { mesh: gateMesh(0, 0) },
-  { mesh: gateMesh(0, 0.6) },
   { mesh: gateMesh(0, 1) },
   { mesh: gateMesh(1, 0) },
   { mesh: gateMesh(1, 1) },
+];
+sets.table = () => [
+  { mesh: spoolMesh() },
+  { mesh: paintPotMesh(palette.people.blue, true) },
+  { mesh: paintPotMesh(palette.cars.cream, false) },
+  { mesh: toyBlockMesh(palette.people.purple, 1) },
+  { mesh: toyBlockMesh(palette.people.blue, 5) },
+  { mesh: matSideMesh(7, 9, 's', 3) },
+  { mesh: tableMesh(0, 0, 9, 5, 4), shadow: false },
 ];
 sets.small = () => [
   { mesh: platformMesh() },
@@ -79,7 +97,7 @@ sets.small = () => [
   },
 ];
 import { chipMesh, confettiMesh, puffMesh } from '../src/art/recipes/steam';
-import { matMesh } from '../src/art/recipes/mat';
+import { matMesh, matSideMesh } from '../src/art/recipes/mat';
 import { trayMesh } from '../src/art/recipes/crate';
 import { TOP_CAMERA } from '../src/shared/toy3d/engine';
 import { glyphs } from '../src/art/glyphs';

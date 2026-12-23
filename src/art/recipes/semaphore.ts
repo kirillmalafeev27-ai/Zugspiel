@@ -7,42 +7,42 @@ const S = palette.signal;
 
 /** Место столбика в клетке, высота оси крыла и огня */
 export const SEMAPHORE = {
-  spot: [-0.385, -0.36] as V2,
-  pivot: [0, 0.03, 0.86] as V3,
-  lamp: [0, 0.045, 0.62] as V3,
+  spot: [-0.4, -0.37] as V2,
+  pivot: [0, 0.035, 0.76] as V3,
+  lamp: [0, 0.05, 0.5] as V3,
+  lampR: 0.112,
   armLength: 0.5,
 } as const;
 
 /** Столбик с латунным шаром и чёрным щитком огня */
 export function semaphorePostMesh(): MeshBuilder {
   const m = new MeshBuilder();
-  const post = enamel(S.post, { rough: 0.2, grain: 0.2 });
   turned(
     m,
     [
       [0, 0],
-      [0.095, 0],
-      [0.095, 0.03],
-      [0.05, 0.05],
-      [0.032, 0.09],
-      [0.026, 0.5],
-      [0.026, 0.94],
-      [0, 0.94],
+      [0.1, 0],
+      [0.1, 0.03],
+      [0.054, 0.05],
+      [0.036, 0.09],
+      [0.03, 0.4],
+      [0.03, 0.84],
+      [0, 0.84],
     ],
-    post,
+    enamel(S.post, { rough: 0.2, grain: 0.2 }),
     0.012,
     22,
   );
   m.use(enamel(S.arm, { grain: 0.1 }));
-  for (const z of [0.16, 0.3, 0.44]) m.group({ at: [0, 0, z] }, () => m.cylinder(0.0325, 0.06, 0.005, 22));
+  for (const z of [0.13, 0.25]) m.group({ at: [0, 0, z] }, () => m.cylinder(0.0375, 0.055, 0.005, 22));
   m.use(brass(palette.loco.brass));
-  m.group({ at: [0, 0, 0.965] }, () => m.ellipsoid(0.042));
-  m.group({ at: [0, 0, 0.035] }, () => m.torus(0.078, 0.008, 24, 8));
+  m.group({ at: [0, 0, 0.87] }, () => m.ellipsoid(0.046));
+  m.group({ at: [0, 0, 0.035] }, () => m.torus(0.082, 0.009, 24, 8));
   // щиток под огонь
-  m.group({ at: [0, 0.0, SEMAPHORE.lamp[2]], rx: FACE_TILT }, () => {
-    m.use(enamel('#201f22', { rough: 0.3, grain: 0 })).cylinder(0.118, 0.03, 0.01, 30);
+  m.group({ at: [0, 0, SEMAPHORE.lamp[2]], rx: FACE_TILT }, () => {
+    m.use(enamel('#201f22', { rough: 0.3, grain: 0 })).cylinder(0.142, 0.03, 0.01, 30);
     m.use(brass(palette.loco.brass));
-    m.group({ at: [0, 0, 0.03] }, () => m.torus(0.108, 0.0085, 30, 8));
+    m.group({ at: [0, 0, 0.03] }, () => m.torus(0.13, 0.0095, 30, 8));
   });
   return m;
 }
@@ -51,7 +51,7 @@ export function semaphorePostMesh(): MeshBuilder {
 export function semaphoreArmMesh(): MeshBuilder {
   const m = new MeshBuilder();
   const l = SEMAPHORE.armLength;
-  const h = 0.062;
+  const h = 0.07;
   m.group({ rx: FACE_TILT }, () => {
     // немецкий формсигнал: доска с круглым блином на конце
     const outline = (d: number): V2[] => {
@@ -85,7 +85,7 @@ export function semaphoreArmMesh(): MeshBuilder {
 export function semaphoreLampMesh(color: SignalColor): MeshBuilder {
   const m = new MeshBuilder();
   m.group({ rx: FACE_TILT }, () => {
-    m.use(glow(S[color])).ellipsoid(0.1, 0.1, 0.05, 28);
+    m.use(glow(S[color])).ellipsoid(SEMAPHORE.lampR, SEMAPHORE.lampR, 0.05, 28);
   });
   return m;
 }

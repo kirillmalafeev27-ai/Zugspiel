@@ -6,7 +6,6 @@ import {
   mixCss,
   mulberry32,
   paint,
-  turned,
   woodGrain,
   type Material,
   type V2,
@@ -111,6 +110,9 @@ function door(m: MeshBuilder, x: number, y: number, h: number, color: string): v
   });
 }
 
+/** Крыши чуть светлее палитры в бликах: на тёмном фетре скат не должен сливаться в пятно */
+const ROOF = mixCss(P.roof, '#c4b3a4', 0.14);
+
 /** Крашеная подставка: натуральное дерево на поле — только у рельсов */
 export const BASE_COLOR = mixCss(P.frame, P.wall, 0.3);
 function base(m: MeshBuilder, w: number, d: number, seed: number): void {
@@ -120,17 +122,18 @@ function base(m: MeshBuilder, w: number, d: number, seed: number): void {
 
 /** Домик с цветными ставнями */
 function cottage(m: MeshBuilder, seed: number, shutter: string): void {
-  const w = 0.6;
-  const d = 0.46;
-  const h = 0.34;
-  base(m, 0.74, 0.62, seed);
+  const w = 0.62;
+  const d = 0.42;
+  const h = 0.4;
+  const rise = 0.17;
+  base(m, 0.74, 0.6, seed);
   m.group({ at: [0, 0, 0.03] }, () => {
-    gableWalls(m, paint(P.wall, { seed }), w, d, h, 0.26);
-    gableRoof(m, enamel(P.roof, { seed, axis: 'x', rough: 0.3 }), { w, d, z: h, rise: 0.26 });
-    chimney(m, 0.17, -0.09, h + 0.12);
-    door(m, 0, d / 2, 0.22, palette.people.brown);
+    gableWalls(m, paint(P.wall, { seed }), w, d, h, rise);
+    gableRoof(m, enamel(ROOF, { seed, axis: 'x', rough: 0.24 }), { w, d, z: h, rise, over: 0.035, rows: 3 });
+    chimney(m, 0.17, -0.09, h + 0.06);
+    door(m, 0, d / 2, 0.24, palette.people.brown);
     for (const x of [-0.19, 0.19])
-      m.group({ at: [x, d / 2, 0.2] }, () => frontWindow(m, 0.085, 0.11, P.frame, shutter));
+      m.group({ at: [x, d / 2, 0.215] }, () => frontWindow(m, 0.09, 0.13, P.frame, shutter));
   });
 }
 
@@ -143,7 +146,7 @@ function halfTimbered(m: MeshBuilder, seed: number): void {
   m.group({ at: [0, 0, 0.03] }, () => {
     m.group({ rz: Math.PI / 2 }, () => {
       gableWalls(m, paint(P.wall, { seed }), d, w, h, 0.34);
-      gableRoof(m, enamel(mixCss(P.roof, P.frame, 0.3), { seed, axis: 'x', rough: 0.3 }), {
+      gableRoof(m, enamel(ROOF, { seed, axis: 'x', rough: 0.3 }), {
         w: d,
         d: w,
         z: h,
@@ -181,18 +184,16 @@ function church(m: MeshBuilder, seed: number): void {
   base(m, 0.78, 0.74, seed);
   const oct = (r: number, h: number, look: Material, round = 0.012): void => {
     m.group({ rz: Math.PI / 8 }, () =>
-      m
-        .use(look)
-        .extrude(
-          {
-            outer: Array.from({ length: 8 }, (_, i) => [
-              Math.cos((i / 8) * Math.PI * 2) * r,
-              Math.sin((i / 8) * Math.PI * 2) * r,
-            ]),
-          },
-          h,
-          round,
-        ),
+      m.use(look).extrude(
+        {
+          outer: Array.from({ length: 8 }, (_, i) => [
+            Math.cos((i / 8) * Math.PI * 2) * r,
+            Math.sin((i / 8) * Math.PI * 2) * r,
+          ]),
+        },
+        h,
+        round,
+      ),
     );
   };
   const cone = (r0: number, r1: number, z0: number, z1: number, look: Material): void => {
@@ -216,7 +217,7 @@ function church(m: MeshBuilder, seed: number): void {
     }
   };
   const wall = paint(P.wall, { seed });
-  const roof = enamel(P.roof, { seed, rough: 0.3 });
+  const roof = enamel(ROOF, { seed, rough: 0.24 });
   m.group({ at: [0, 0, 0.03] }, () => {
     oct(0.32, 0.36, wall);
     m.group({ at: [0, 0, 0.35] }, () => oct(0.37, 0.035, roof, 0.01));
@@ -247,6 +248,5 @@ export function houseMesh(kind: number, seed: number): MeshBuilder {
   else if (kind === 2) church(m, s);
   else if (kind === 3) m.group({ rz: -0.1 }, () => cottage(m, s, palette.people.purple));
   else m.group({ rz: 0.12 }, () => halfTimbered(m, s));
-  void turned;
   return m;
 }
