@@ -94,12 +94,13 @@ export function resultsScreen(
   const table = el(
     'dl',
     { class: 'stats' },
+    row(r.correct, String(d.stats.correct)),
+    row(r.wrong, String(d.stats.wrong)),
     row(r.laid, String(d.stats.laid)),
     row(r.crated, String(d.stats.crated)),
     row(r.replaced, String(d.stats.replaced)),
-    row(r.answers, `${d.stats.correct} / ${d.stats.wrong}`),
-    mid === null ? null : row(r.median, r.sec((mid / 1000).toFixed(1).replace('.', ','))),
     row(r.time, clock(d.timeMs)),
+    mid === null ? null : row(r.median, r.sec((mid / 1000).toFixed(1).replace('.', ','))),
     best,
   );
   const score = el(

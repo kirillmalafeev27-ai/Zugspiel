@@ -20,6 +20,7 @@ export interface Answer {
 export type PanelTone = 'lay' | 'crate' | 'free' | 'ready' | 'closed';
 
 const MAX = 4;
+const LOOKS = ['bar--in', 'bar--good', 'bar--bad', 'bar--dim'];
 
 /**
  * Панель вопроса — общая для серии (план 11.2). Сама решает только вид и часы: сколько игрок думал
@@ -95,7 +96,7 @@ export class QuestionPanel {
       b.root.hidden = false;
       b.root.disabled = true;
       b.text.textContent = '';
-      b.root.className = 'bar';
+      b.root.classList.remove(...LOOKS);
       b.root.removeAttribute('aria-label');
     }
     this.grid.dataset.count = '4';
@@ -112,10 +113,13 @@ export class QuestionPanel {
     const short = q.options.every((o) => o.length <= 7);
     this.grid.dataset.count = count;
     this.grid.dataset.short = String(short);
+    for (const b of this.bars) b.root.classList.remove(...LOOKS);
+    // появление играется заново на каждом вопросе
+    void this.grid.offsetWidth;
     this.bars.forEach((b, i) => {
       const option = q.options[i];
       b.root.hidden = option === undefined;
-      b.root.className = 'bar bar--in';
+      b.root.classList.add('bar--in');
       b.root.disabled = false;
       if (option === undefined) return;
       b.text.textContent = option;
@@ -132,9 +136,17 @@ export class QuestionPanel {
 
   /** Подогнать шрифт: длинные немецкие слова не должны ломать доску (план 11.2.2) */
   fit(): void {
-    shrink(this.promptText, this.prompt, this.root.classList.contains('is-compact') ? 21 : 25, 14);
-    for (const b of this.bars)
-      if (!b.root.hidden) shrink(b.text, b.root, this.root.classList.contains('is-compact') ? 18 : 20, 12);
+    const clampTo = (v: number, lo: number, hi: number): number => Math.round(Math.max(lo, Math.min(hi, v)));
+    shrink(this.promptText, this.prompt, clampTo(this.prompt.clientHeight * 0.25, 20, 34), 14);
+    for (const b of this.bars) {
+      if (b.root.hidden) continue;
+      const max = clampTo(b.root.clientHeight * 0.36, 17, 24);
+      // сначала — в одну строку: «der Schnee» лучше чуть мельче, чем с переносом
+      b.text.style.whiteSpace = 'nowrap';
+      if (shrink(b.text, b.root, max, Math.round(max * 0.8))) continue;
+      b.text.style.whiteSpace = '';
+      shrink(b.text, b.root, max, 12);
+    }
   }
 
   press(i: number): void {
@@ -226,14 +238,15 @@ export class QuestionPanel {
   }
 }
 
-/** Ужать шрифт, пока текст не поместится в доску */
-export function shrink(text: HTMLElement, box: HTMLElement, max: number, min: number): void {
+/** Ужать шрифт, пока текст не поместится в доску. Вернёт false, если не помог и самый мелкий. */
+export function shrink(text: HTMLElement, box: HTMLElement, max: number, min: number): boolean {
   const style = getComputedStyle(box);
   const w = box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
   const h = box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-  if (w <= 0 || h <= 0) return;
+  if (w <= 0 || h <= 0) return true;
   for (let size = max; size >= min; size--) {
     text.style.fontSize = `${size}px`;
-    if (text.scrollWidth <= w + 1 && text.offsetHeight <= h + 1) return;
+    if (text.scrollWidth <= w + 1 && text.offsetHeight <= h + 1) return true;
   }
+  return false;
 }

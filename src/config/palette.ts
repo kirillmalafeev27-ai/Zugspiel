@@ -3,7 +3,8 @@ export const palette = {
   table: '#e9dcc3',
   tableGrain: '#d6c3a0',
   frame: { wood: '#a8784a', light: '#c99a66', dark: '#7a5432' },
-  felt: { base: '#3f7a3a', light: '#5a9a4e', dark: '#2f5e2c', stitch: '#8fc47f' },
+  // фетр темнее, чем в плане: так бук, призрак и крыло семафора проходят тест 8.4
+  felt: { base: '#306434', light: '#4e8c47', dark: '#264f27', stitch: '#7fb673' },
   track: { wood: '#e2c08d', light: '#f3dcb0', dark: '#b8925c', groove: '#6b4a2a' },
   ghost: '#ffffff',
 

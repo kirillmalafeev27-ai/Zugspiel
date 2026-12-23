@@ -12,6 +12,7 @@ import {
   woodGrain,
   type Material,
   type V2,
+  type V3,
 } from '../../shared/woodKit';
 import { glyphs } from '../glyphs';
 import { driver } from './loco';
@@ -56,17 +57,15 @@ const rim = (
   z = 0,
 ): void => {
   m.group({ at: [0, 0, z] }, () =>
-    m
-      .use(look)
-      .extrude(
-        {
-          outer: roundRect(w, h, r, 6),
-          holes: [roundRect(w - t * 2, h - t * 2, Math.max(0.02, r - t * 0.7), 6)],
-        },
-        height,
-        bevel,
-        { segs: 3 },
-      ),
+    m.use(look).extrude(
+      {
+        outer: roundRect(w, h, r, 6),
+        holes: [roundRect(w - t * 2, h - t * 2, Math.max(0.02, r - t * 0.7), 6)],
+      },
+      height,
+      bevel,
+      { segs: 3 },
+    ),
   );
 };
 
@@ -317,15 +316,12 @@ export function skinMesh(skin: Skin, w: number, h: number): MeshBuilder {
       const look =
         skin === 'bar'
           ? woodGrain(BIRCH, { axis: 'x', seed, grain: 0.9, rough: 0.34 })
-          : enamel(
+          : // крашеная морилкой дощечка: цвет смысла, а волокна и блик — деревянные
+            woodGrain(
               skin === 'bar:good'
-                ? mixCss(palette.good, '#1f7d48', 0.35)
-                : mixCss(palette.bad, '#a02a2a', 0.2),
-              {
-                axis: 'x',
-                seed,
-                grain: 0.5,
-              },
+                ? mixCss(palette.good, '#3a6b48', 0.52)
+                : mixCss(palette.bad, '#7a3428', 0.36),
+              { axis: 'x', seed, grain: 1.5, rough: 0.3 },
             );
       plate(m, w, h, 0.15, 0.19, look, 0.058);
       break;
@@ -537,13 +533,23 @@ export function levelCubeMesh(label: string, color: string, stars: number, open:
     open ? paint(BIRCH, { grain: 0.5 }) : woodGrain(mixCss(F.wood, F.dark, 0.3), { axis: 'x', grain: 0.8 }),
   );
   m.group({ at: [0, 0, top - 0.02] }, () => m.box(s * 0.74, s * 0.74, 0.034, 0.05, 3));
-  const { list, width } = glyphs(label);
-  const k = Math.min(0.46, (s * 0.56) / width);
   m.use(open ? enamel(color, { rough: 0.15 }) : woodGrain(mixCss(F.dark, '#000000', 0.15), { axis: 'x' }));
-  for (const g of list)
-    m.group({ at: [g.x * k, 0, top + 0.01], scale: [k, k, 1] }, () => {
-      for (const shape of g.shapes) m.extrude(shape, 0.05, 0.03, { segs: 3 });
+  if (label === '∞') {
+    // бесконечный путь — гладкая петля, как рельсы из кольца поворотов
+    const loop = Array.from({ length: 65 }, (_, i): V3 => {
+      const a = (i / 64) * Math.PI * 2 + Math.PI / 2;
+      const d = 1 + Math.sin(a) ** 2;
+      return [(Math.cos(a) * 0.27) / d, (Math.sin(a) * Math.cos(a) * 0.36) / d, top + 0.025];
     });
+    m.tube(loop, 0.05, 12, 0.8);
+  } else {
+    const { list, width } = glyphs(label);
+    const k = Math.min(0.46, (s * 0.56) / width);
+    for (const g of list)
+      m.group({ at: [g.x * k, 0, top + 0.01], scale: [k, k, 1] }, () => {
+        for (const shape of g.shapes) m.extrude(shape, 0.05, 0.03, { segs: 3 });
+      });
+  }
   // звёзды на передней грани
   for (let i = 0; i < 3; i++) {
     const on = i < stars;

@@ -10,7 +10,7 @@ import { SEMAPHORE } from '../art/recipes/semaphore';
 import { levelById } from '../config/levels';
 import type { Level, Placed, Terrain } from '../core/board';
 import type { SignalColor } from '../core/events';
-import { exitOf, type Piece } from '../core/pieces';
+import type { Piece } from '../core/pieces';
 import { Round } from '../game/Round';
 import { ARM } from '../render/HintsView';
 import { ToyEngine, HEIGHT_Y, type Tile } from '../shared/toy3d/engine';
@@ -131,8 +131,6 @@ export async function showBoard(box: HTMLElement, q: URLSearchParams): Promise<v
       }
     }
 
-    const { ppu } = shop.art.tile(keys.ghost({ kind: 'straight', rot: 0 }));
-    void ppu;
     const ghost = shot.mask(
       shop.art.tile(keys.ghost({ kind: 'straight', rot: 0 })),
       px(GHOST, 0, 0, 0),
@@ -143,7 +141,17 @@ export async function showBoard(box: HTMLElement, q: URLSearchParams): Promise<v
       const { cell } = signals.find((s) => s.color === color)!;
       const [sx, sy] = SEMAPHORE.spot;
       const [, py, pz] = SEMAPHORE.pivot;
-      const m = shot.mask(shop.art.tile(keys.arm), px(cell, sx, sy + py, pz), scene.cellPx, ARM[color]);
+      const [, ly, lz] = SEMAPHORE.lamp;
+      // собственный огонь и щиток семафора — не фон: кайма меряется там, где под крылом фетр
+      const lamp = px(cell, sx, sy + ly, lz);
+      const own = scene.cellPx * 0.24;
+      const m = shot.mask(
+        shop.art.tile(keys.arm),
+        px(cell, sx, sy + py, pz),
+        scene.cellPx,
+        ARM[color],
+        (x, y) => Math.hypot(x - lamp[0], y - lamp[1]) < own,
+      );
       return ratio(m.object, m.around);
     };
     return {
@@ -170,8 +178,7 @@ export async function showBoard(box: HTMLElement, q: URLSearchParams): Promise<v
 /** Точка на оси куска (доли клетки от середины) и направление поперёк пути */
 function along(p: Piece, t: number): { x: number; y: number; nx: number; ny: number } {
   if (p.kind !== 'curve') return { x: 0, y: t, nx: 1, ny: 0 };
-  // дуга вокруг угла клетки; exitOf подсказывает, что поворот действительно соседний
-  void exitOf(p, 0);
+  // дуга вокруг угла клетки
   const a = Math.PI - (t + 0.5) * (Math.PI / 2);
   const x = 0.5 + Math.cos(a) * 0.5;
   const y = -0.5 + Math.sin(a) * 0.5;
@@ -229,6 +236,7 @@ class Shot {
     origin: readonly [number, number],
     cellPx: number,
     turn: number,
+    skip: (x: number, y: number) => boolean = () => false,
   ): { object: Mean; around: Mean } {
     const src = tile.page.getContext('2d')!.getImageData(tile.x, tile.y, tile.w, tile.h);
     const alpha = (x: number, y: number): number =>
@@ -249,6 +257,7 @@ class Shot {
         if (alpha(x, y) >= 250) object.add(this.at(point));
         else if (
           alpha(x, y) === 0 &&
+          !skip(point[0], point[1]) &&
           ring.every(([a, b]) => alpha(Math.round(x + a * near), Math.round(y + b * near)) === 0) &&
           ring.some(([a, b]) => alpha(Math.round(x + a * far), Math.round(y + b * far)) > 0)
         )

@@ -51,7 +51,7 @@ export function semaphorePostMesh(): MeshBuilder {
 export function semaphoreArmMesh(): MeshBuilder {
   const m = new MeshBuilder();
   const l = SEMAPHORE.armLength;
-  const h = 0.07;
+  const h = 0.075;
   m.group({ rx: FACE_TILT }, () => {
     // немецкий формсигнал: доска с круглым блином на конце
     const outline = (d: number): V2[] => {
@@ -68,24 +68,28 @@ export function semaphoreArmMesh(): MeshBuilder {
       }
       return pts;
     };
-    m.use(enamel(S.armStripe, { grain: 0 })).extrude({ outer: outline(0) }, 0.026, 0.008);
+    // тёмного на крыле ровно столько, чтобы читался рисунок: белое должно спорить с фетром 3 : 1
+    m.use(enamel(S.armStripe, { grain: 0 })).extrude({ outer: outline(0) }, 0.026, 0.005);
     m.group({ at: [0, 0, 0.012] }, () =>
-      m.use(enamel(S.arm, { grain: 0.1, rough: 0.2 })).extrude({ outer: outline(0.014) }, 0.02, 0.006),
+      m.use(enamel(S.arm, { grain: 0.1, rough: 0.2 })).extrude({ outer: outline(0.0045) }, 0.02, 0.004),
     );
     m.use(enamel(S.armStripe, { grain: 0 }));
-    for (const x of [0.13, 0.27]) m.group({ at: [x, 0, 0.027] }, () => m.box(0.05, h * 1.5, 0.008, 0.002));
-    m.group({ at: [l, 0, 0.026] }, () => m.cylinder(h * 0.62, 0.009, 0.003, 20));
+    for (const x of [0.14, 0.24]) m.group({ at: [x, 0, 0.027] }, () => m.box(0.026, h * 1.8, 0.008, 0.002));
+    m.group({ at: [l, 0, 0.026] }, () => m.cylinder(h * 0.4, 0.009, 0.003, 20));
     m.use(brass(palette.loco.brass));
     m.group({ at: [0, 0, 0.02] }, () => m.cylinder(0.034, 0.024, 0.008, 20));
   });
   return m;
 }
 
+/** Краска линзы: такая, чтобы после «проявки» на экране вышел ровно цвет огня из палитры */
+const LENS: Record<SignalColor, string> = { green: '#38a961', yellow: '#d79a3d', red: '#e0322d' };
+
 /** Огонь: выпуклая линза, светится сама. Центр — в начале координат. */
 export function semaphoreLampMesh(color: SignalColor): MeshBuilder {
   const m = new MeshBuilder();
   m.group({ rx: FACE_TILT }, () => {
-    m.use(glow(S[color])).ellipsoid(SEMAPHORE.lampR, SEMAPHORE.lampR, 0.05, 28);
+    m.use(glow(LENS[color])).ellipsoid(SEMAPHORE.lampR, SEMAPHORE.lampR, 0.05, 28);
   });
   return m;
 }

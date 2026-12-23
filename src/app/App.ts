@@ -233,7 +233,7 @@ export class App {
       piece: (kind, rot, scale) => art.piece(kind, rot, scale),
       nextScale: 0.68,
       person: (i) => art.picture(`person:${i}`, h < 60 ? 0.86 : 1),
-      crate: () => art.picture('crate'),
+      crate: (x, y) => art.placed('crate', x, y),
     });
   }
 
@@ -547,7 +547,8 @@ export class App {
     round.start();
     stage.scene.los();
     void this.ask();
-    this.lessonAt = performance.now() + 500;
+    // пусть «LOS!» отзвучит: подсказка останавливает мир вместе со словом
+    this.lessonAt = performance.now() + 1150;
     if (document.hidden || !document.hasFocus()) this.pause();
   }
 
@@ -671,13 +672,16 @@ export class App {
       boarded: state.groups.filter((g) => g.boarded).length,
     });
     const q = ru.question;
-    const small = this.layout.compact ? 0.5 : 0.6;
+    // значок в шапке: предмет ровно посреди квадратика, тень свисает наружу
+    const box = 28;
+    const small = this.layout.compact ? 0.5 : 0.56;
+    const badge = (key: string, scale: number, dy = 0): Node => art.placed(key, box / 2, box / 2 + dy, scale);
     if (closed && !state.intent) this.panel.setHeader('closed', q.closed);
     else if (state.ready) this.panel.setHeader('ready', q.ready);
-    else if (crate) this.panel.setHeader('crate', q.crate, 'crate', () => art.picture('crate', small));
+    else if (crate) this.panel.setHeader('crate', q.crate, 'crate', () => badge('crate', small, 5));
     else if (plan) {
       const p = o.piece(plan);
-      this.panel.setHeader('lay', q.lay, `${p.kind}${p.rot}`, () => art.piece(p.kind, p.rot, small));
+      this.panel.setHeader('lay', q.lay, `${p.kind}${p.rot}`, () => badge(`piece:${p.kind}:${p.rot}`, small));
     } else this.panel.setHeader('free', q.free);
     const full = round.fast && closed;
     this.panel.setIdle(state.ready || full);

@@ -156,6 +156,8 @@ export class UiArt {
         css: css / 1.02,
         camera: FIELD_CAMERA,
         mesh: () => levelCubeMesh(ru.levelShort(l.id), CUBES[l.id - 1]!, l.stars, l.open),
+        // мягкая тень — из CSS: кубики висят над затемнённым столом
+        shadow: false,
       })),
       { key: 'lock', css: css * 0.95, camera: FIELD_CAMERA, mesh: lockMesh },
     ]);

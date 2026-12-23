@@ -425,7 +425,14 @@ export class GameScene extends Phaser.Scene {
     const height = width / aspect;
     const x = Math.min(w - width, Math.max(0, at.x - width / 2));
     const y = Math.min(h - height, Math.max(0, at.y - height * 0.56));
-    return new Promise((resolve) => {
+    // слова-звуки в альбом не попадают: на один кадр прячутся
+    const { words } = this.layers;
+    words.setVisible(false);
+    return new Promise((done) => {
+      const resolve = (image: HTMLImageElement | null): void => {
+        words.setVisible(true);
+        done(image);
+      };
       const late = setTimeout(() => resolve(null), 600);
       this.renderer.snapshotArea(
         Math.round(x * dpr),

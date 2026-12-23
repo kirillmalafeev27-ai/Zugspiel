@@ -60,7 +60,7 @@ export function layoutFor(
   const compact = h < L.compactHeight;
   const hudH = compact ? L.hudCompact : w >= 700 ? L.hudWide : L.hud;
   const rest = H - hudH - gap;
-  const least = compact ? clamp(h * 0.335, 206, 262) : clamp(h * 0.38, 300, 420);
+  const least = compact ? clamp(h * 0.335, 206, 262) : clamp(h * 0.36, 300, 350);
   // поле во всю ширину; что осталось — вопросу, но не меньше нужного и не больше 420
   const qh = clamp(rest - W * fieldAspect.portrait - gap * 0.4, least, 420);
   const qw = Math.min(W, L.questionMaxWidth);

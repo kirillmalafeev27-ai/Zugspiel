@@ -287,9 +287,9 @@ function outline(piece: Piece, out: number): V2[] {
 export function ghostMesh(piece: Piece): MeshBuilder {
   const m = new MeshBuilder();
   stitchLine(m, outline(piece, 0.035), glow(palette.ghost), {
-    length: 0.115,
+    length: 0.12,
     gap: 0.075,
-    r: 0.021,
+    r: 0.026,
     z: 0.012,
     closed: true,
   });

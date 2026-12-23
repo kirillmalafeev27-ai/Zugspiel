@@ -219,8 +219,10 @@
 .crate__art {
   position: absolute;
   inset: 0 0 13px;
-  display: grid;
-  place-items: center;
+}
+.crate__art .toy,
+.question__icon .toy {
+  position: absolute;
 }
 .crate__label {
   position: relative;
@@ -410,6 +412,8 @@
   display: grid;
   place-items: center;
   flex: none;
+  width: 28px;
+  height: 28px;
   color: #2a3a63;
 }
 .question__icon:empty {
@@ -822,6 +826,9 @@
 .cube .toy {
   position: absolute;
 }
+.cube .toy:first-child {
+  filter: drop-shadow(7px 12px 9px rgba(22, 11, 6, 0.6));
+}
 .cube:active:not(:disabled) {
   transform: translateY(4px) scale(0.98);
 }
@@ -1181,7 +1188,7 @@
   text-align: right;
 }
 .result--stats {
-  padding: 24px 28px 22px;
+  padding: 22px 26px 22px;
 }
 .stars {
   display: flex;
@@ -1213,8 +1220,8 @@
 .stats {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 5px 22px;
-  font-size: 14.5px;
+  gap: 5px 18px;
+  font-size: 14px;
 }
 .stats__row {
   display: flex;
@@ -1240,8 +1247,18 @@
 .results__buttons {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 9px;
+}
+.results__buttons .btn {
+  padding: 0 17px 4px;
+}
+.is-landscape .results__buttons {
+  gap: 14px;
+}
+.is-landscape .results__buttons .btn {
+  padding: 0 28px 4px;
 }
 .results__news {
   color: var(--cream);

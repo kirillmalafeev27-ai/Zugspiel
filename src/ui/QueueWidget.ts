@@ -22,7 +22,8 @@ export interface HudPictures {
   /** во сколько раз следующие куски мельче текущего */
   nextScale: number;
   person(slot: number): HTMLCanvasElement;
-  crate(): HTMLCanvasElement;
+  /** ящик, поставленный серединой в точку (x, y) */
+  crate(x: number, y: number): HTMLCanvasElement;
 }
 
 /** Полка над полем: лоток с кусками, ящик, места для пассажиров, часы и пауза (план 11.3) */
@@ -81,7 +82,8 @@ export class QueueWidget {
     this.pictures = p;
     this.shown = '';
     this.seated = -1;
-    this.crateArt.replaceChildren(p.crate());
+    const { offsetWidth: w, offsetHeight: h } = this.crateArt;
+    this.crateArt.replaceChildren(p.crate(w / 2, h * 0.72));
   }
 
   /** Лоток меряется от высоты полки, но уступает место соседям: на узком экране полка в один ряд */
