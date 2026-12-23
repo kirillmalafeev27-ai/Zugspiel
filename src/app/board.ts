@@ -238,7 +238,12 @@ class Shot {
     turn: number,
     skip: (x: number, y: number) => boolean = () => false,
   ): { object: Mean; around: Mean } {
-    const src = tile.page.getContext('2d')!.getImageData(tile.x, tile.y, tile.w, tile.h);
+    const copy = document.createElement('canvas');
+    copy.width = tile.w;
+    copy.height = tile.h;
+    const g = copy.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(tile.page, tile.x, tile.y, tile.w, tile.h, 0, 0, tile.w, tile.h);
+    const src = g.getImageData(0, 0, tile.w, tile.h);
     const alpha = (x: number, y: number): number =>
       x < 0 || y < 0 || x >= tile.w || y >= tile.h ? 0 : src.data[(y * tile.w + x) * 4 + 3]!;
     const c = Math.cos(turn);

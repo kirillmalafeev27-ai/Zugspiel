@@ -154,12 +154,14 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     ensureSoftTextures(this.textures);
-    this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
-      if (!this.round || pointer.button > 0) return;
-      const p = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-      const cell = this.o.cellAt(p.x / UNIT, cellY(p.y));
-      if (cell !== null) this.onCell(cell);
-    });
+  }
+
+  /** Палец или мышь на канве; координаты — в её пикселях */
+  tap(x: number, y: number): void {
+    if (!this.round) return;
+    const p = this.cameras.main.getWorldPoint(x, y);
+    const cell = this.o.cellAt(p.x / UNIT, cellY(p.y));
+    if (cell !== null) this.onCell(cell);
   }
 
   install(art: ArtFactory, models: TrainModels): void {
@@ -480,6 +482,10 @@ export class GameScene extends Phaser.Scene {
   /** камера ещё летит: места клеток на экране меняются */
   get flying(): boolean {
     return this.focus.k > 0.001;
+  }
+  /** над полем висит слово-звук */
+  get talking(): boolean {
+    return this.words.count > 0;
   }
 
   skipIntro(): void {

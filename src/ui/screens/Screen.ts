@@ -35,6 +35,11 @@ export class ScreenHost {
   get current(): Screen | null {
     return this.now;
   }
+  /** в фокусе кнопка или ползунок экрана, а не сам экран */
+  get holdsFocus(): boolean {
+    const a = document.activeElement;
+    return !!this.now && a !== this.now.root && this.now.root.contains(a);
+  }
 
   async show(s: Screen): Promise<void> {
     this.close();

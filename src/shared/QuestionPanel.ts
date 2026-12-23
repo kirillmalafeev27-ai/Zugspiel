@@ -20,6 +20,7 @@ export interface Answer {
 export type PanelTone = 'lay' | 'crate' | 'free' | 'ready' | 'closed';
 
 const MAX = 4;
+const clampTo = (v: number, lo: number, hi: number): number => Math.round(Math.max(lo, Math.min(hi, v)));
 const LOOKS = ['bar--in', 'bar--good', 'bar--bad', 'bar--dim'];
 
 /**
@@ -134,19 +135,49 @@ export class QuestionPanel {
     this.sync();
   }
 
-  /** Подогнать шрифт: длинные немецкие слова не должны ломать доску (план 11.2.2) */
+  /**
+   * Подогнать шрифт: длинные немецкие слова не должны ломать доску (план 11.2.2). Если тесно даже
+   * мелкому, доска и бруски делятся высотой: место получает тот, кому нужнее.
+   */
   fit(): void {
-    const clampTo = (v: number, lo: number, hi: number): number => Math.round(Math.max(lo, Math.min(hi, v)));
-    shrink(this.promptText, this.prompt, clampTo(this.prompt.clientHeight * 0.25, 20, 34), 14);
-    for (const b of this.bars) {
-      if (b.root.hidden) continue;
-      const max = clampTo(b.root.clientHeight * 0.36, 17, 24);
-      // сначала — в одну строку: «der Schnee» лучше чуть мельче, чем с переносом
-      b.text.style.whiteSpace = 'nowrap';
-      if (shrink(b.text, b.root, max, Math.round(max * 0.8))) continue;
-      b.text.style.whiteSpace = '';
-      shrink(b.text, b.root, max, 12);
+    const { classList } = this.root;
+    classList.remove('is-wordy', 'is-chatty');
+    const roomy = this.fitPrompt(16);
+    if (!roomy) {
+      classList.add('is-wordy');
+      this.fitPrompt(12);
     }
+    if (!this.fitBars() && roomy) {
+      classList.add('is-chatty');
+      this.fitBars();
+      this.fitPrompt(12);
+    }
+  }
+
+  private fitPrompt(min: number): boolean {
+    const max = clampTo(this.prompt.clientHeight * 0.25, Math.max(min, 18), 34);
+    return shrink(this.promptText, this.prompt, max, min);
+  }
+
+  private fitBars(): boolean {
+    const shown = this.bars.filter((b) => !b.root.hidden);
+    const fitAll = (min: number): boolean =>
+      shown
+        .map((b) => {
+          const max = clampTo(b.root.clientHeight * 0.36, 17, 24);
+          // сначала — в одну строку: «der Schnee» лучше чуть мельче, чем с переносом
+          b.text.style.whiteSpace = 'nowrap';
+          if (shrink(b.text, b.root, max, Math.round(max * 0.8))) return true;
+          b.text.style.whiteSpace = '';
+          return shrink(b.text, b.root, max, min);
+        })
+        .every(Boolean);
+    const { classList } = this.grid;
+    classList.remove('is-tight');
+    if (fitAll(13)) return true;
+    // словам нужнее место, чем подсказкам клавиш
+    classList.add('is-tight');
+    return fitAll(12);
   }
 
   press(i: number): void {

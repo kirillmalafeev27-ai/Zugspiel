@@ -1,12 +1,19 @@
 /** Отладочная панель (план 13.7): только dev-сборка, клавиша ` */
-import { botPlan } from '../core/bots';
+import { balance } from '../config/balance';
+import { botMove, botPlan } from '../core/bots';
 import type { PieceKind } from '../core/pieces';
 import { signalOf } from '../core/signal';
 import { speedRatio } from '../core/train';
 import type { App } from './App';
 
+/** То, чем пользуются сквозные тесты: сама игра и бот, который знает хорошие ходы */
+export interface DevTools {
+  __train: App;
+  __dev: { balance: typeof balance; botMove: typeof botMove };
+}
+
 export function attachDebug(app: App): void {
-  Object.assign(window, { __train: app });
+  Object.assign(window, { __train: app, __dev: { balance, botMove } } satisfies DevTools);
   const box = document.createElement('div');
   box.hidden = true;
   box.style.cssText =

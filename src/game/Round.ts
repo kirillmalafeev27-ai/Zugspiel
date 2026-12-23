@@ -19,7 +19,6 @@ export class Round {
   fast = false;
   private last = 0;
   private readonly listeners = new Set<RoundListener>();
-  readonly startedAt = Date.now();
   playedMs = 0;
 
   constructor(

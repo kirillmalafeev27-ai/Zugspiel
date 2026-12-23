@@ -44,7 +44,8 @@ export class Stage {
       backgroundColor: '#b99a6d',
       banner: false,
       audio: { noAudio: true },
-      input: { windowEvents: false },
+      // касания канва слушает сама: Phaser помнит её границы и ошибается, когда страница сдвинулась
+      input: { mouse: false, touch: false, keyboard: false, gamepad: false, windowEvents: false },
       render: { powerPreference: 'high-performance' },
       scene: [scene],
     });
@@ -53,8 +54,17 @@ export class Stage {
       else game.events.once(Phaser.Core.Events.READY, () => setTimeout(resolve, 0));
     });
     while (!scene.sys?.isActive()) await new Promise((r) => setTimeout(r, 16));
-    game.canvas.setAttribute('aria-hidden', 'true');
-    game.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    const { canvas } = game;
+    canvas.setAttribute('aria-hidden', 'true');
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.button > 0 || !e.isPrimary) return;
+      const r = canvas.getBoundingClientRect();
+      scene.tap(
+        ((e.clientX - r.left) / r.width) * canvas.width,
+        ((e.clientY - r.top) / r.height) * canvas.height,
+      );
+    });
     const stage = new Stage(game, scene, engine);
     stage.setSize(size, low);
     return stage;

@@ -2,19 +2,27 @@ import type { Question, QuestionProvider } from './types';
 
 /** Держит следующий вопрос наготове: пауза между вопросами — ноль (план 12.4) */
 export class QuestionFeed {
-  private ahead: Promise<Question>;
+  private ahead!: Promise<Question>;
 
   constructor(private readonly source: QuestionProvider) {
-    this.ahead = this.load();
+    this.prefetch(this.load());
   }
 
   take(): Promise<Question> {
     const now = this.ahead;
-    this.ahead = now.then(
-      () => this.load(),
-      () => this.load(),
+    this.prefetch(
+      now.then(
+        () => this.load(),
+        () => this.load(),
+      ),
     );
     return now;
+  }
+
+  /** Неудачу заметит тот, кто придёт за вопросом; до тех пор она никого не тревожит */
+  private prefetch(question: Promise<Question>): void {
+    question.catch(() => undefined);
+    this.ahead = question;
   }
 
   report(r: { id: string; correct: boolean; timeMs: number }): void {

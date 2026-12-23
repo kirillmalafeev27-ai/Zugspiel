@@ -32,6 +32,7 @@ export class Curtain {
   private art: HTMLCanvasElement[] = [];
   private puffs: Puff[] = [];
   private frame = 0;
+  private runs = 0;
   private closed = false;
   private noteTimer: ReturnType<typeof setTimeout> | undefined;
   calm = false;
@@ -110,13 +111,15 @@ export class Curtain {
 
   private run(ms: number, leaving: boolean): Promise<void> {
     cancelAnimationFrame(this.frame);
+    const mine = ++this.runs;
     return new Promise((resolve) => {
       const t0 = performance.now();
       let settled = false;
       const end = (): void => {
         if (settled) return;
         settled = true;
-        this.draw(1, leaving);
+        // если занавес уже пошёл обратно, старый прогон не рисует поверх нового
+        if (mine === this.runs) this.draw(1, leaving);
         resolve();
       };
       const step = (): void => {
@@ -136,7 +139,7 @@ export class Curtain {
     if (this.closed) return;
     this.closed = true;
     this.root.hidden = false;
-    this.root.classList.remove('is-solid', 'is-long');
+    this.root.classList.remove('is-solid', 'is-long', 'is-leaving');
     this.noteTimer = setTimeout(() => this.root.classList.add('is-long'), COVER_MS + 500);
     if (this.calm || !this.art.length) {
       this.root.classList.add('is-plain');
@@ -158,6 +161,8 @@ export class Curtain {
     this.closed = false;
     clearTimeout(this.noteTimer);
     this.root.classList.remove('is-solid', 'is-long');
+    // пар ещё тает, а играть уже можно
+    this.root.classList.add('is-leaving');
     if (this.root.classList.contains('is-plain')) await new Promise((r) => setTimeout(r, 200));
     else await this.run(CLEAR_MS, true);
     if (!this.closed) this.root.hidden = true;

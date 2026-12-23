@@ -96,6 +96,8 @@ export class App {
   private holding = false;
   private cursor: Cell | null = null;
   private lessonAt = Infinity;
+  /** окно потеряло фокус и его ещё не вернули */
+  private away = false;
   private busy = false;
   private dead = false;
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
@@ -388,6 +390,8 @@ export class App {
     this.shade.classList.toggle('is-on', !!s?.dim);
     this.stageBox.classList.toggle('is-blurred', this.wantsFrozen);
     if (this.stage) this.stage.scene.frozen = this.wantsFrozen;
+    // полка и вопрос за открытым экраном не нажимаются и не попадают в фокус
+    this.hud.root.inert = this.panel.root.inert = s !== null;
     if (s) this.twinkle.watch(s.root);
     else this.reopen = null;
   }
@@ -547,9 +551,9 @@ export class App {
     round.start();
     stage.scene.los();
     void this.ask();
-    // пусть «LOS!» отзвучит: подсказка останавливает мир вместе со словом
-    this.lessonAt = performance.now() + 1150;
-    if (document.hidden || !document.hasFocus()) this.pause();
+    this.lessonAt = performance.now() + 500;
+    // ушёл, пока ворота открывались, — раунд не начнётся без игрока
+    if (document.hidden || this.away) this.pause();
   }
 
   private endRound(): void {
@@ -699,7 +703,10 @@ export class App {
     const { round } = this;
     if (!round || this.mode !== 'play') return;
     if (round.state.train.status === 'depot') this.sync();
-    if (performance.now() >= this.lessonAt && !this.stage?.scene.flying) {
+    // подсказка останавливает мир: пусть камера долетит, а слово-звук отзвучит
+    const waited = performance.now() - this.lessonAt;
+    const scene = this.stage!.scene;
+    if (waited >= 0 && !scene.flying && (!scene.talking || waited > 3000)) {
       this.lessonAt = Infinity;
       this.checkLesson();
     }
@@ -992,7 +999,11 @@ export class App {
     this.cleanup.push(() => resize.disconnect());
 
     on(window, 'keydown', (e: KeyboardEvent) => this.onKey(e));
-    on(window, 'blur', () => this.pause());
+    on(window, 'blur', () => {
+      this.away = true;
+      this.pause();
+    });
+    on(window, 'focus', () => (this.away = false));
     on(document, 'visibilitychange', () => {
       this.sound.sleep(document.hidden);
       if (document.hidden) this.pause();
@@ -1005,6 +1016,7 @@ export class App {
       this.root,
       'pointerdown',
       () => {
+        this.away = false;
         this.host.byKeyboard = false;
         this.finaleEnd?.();
       },
@@ -1027,6 +1039,7 @@ export class App {
     )
       return;
     this.sound.unlock();
+    this.away = false;
     this.host.byKeyboard = true;
 
     const { current } = this.host;
@@ -1035,8 +1048,8 @@ export class App {
       if (e.code === 'Escape' || (e.code === 'KeyP' && current.root.classList.contains('pause'))) {
         e.preventDefault();
         current.back?.();
-      } else if ((e.code === 'Enter' || e.code === 'Space') && !this.root.contains(document.activeElement)) {
-        // фокус потерян — Enter всё равно жмёт главное действие
+      } else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat && !this.host.holdsFocus) {
+        // ни одна кнопка не в фокусе — Enter жмёт главное действие
         e.preventDefault();
         current.focus?.click();
       }

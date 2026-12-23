@@ -74,11 +74,12 @@ export class Tape {
     return this.seed / 4294967296;
   }
 
-  /** Наложить голос с `from` на `dur` секунд; `u` идёт 0..1 */
+  /** Наложить голос с `from` на `dur` секунд; `u` идёт 0..1. Конец всегда мягкий: обрыв волны — это щелчок */
   add(from: number, dur: number, f: Wave): this {
     const i0 = Math.max(0, Math.round(from * RATE));
     const n = Math.min(this.data.length - i0, Math.round(dur * RATE));
-    for (let i = 0; i < n; i++) this.data[i0 + i]! += f(i / RATE, i / n);
+    const release = Math.max(1, Math.min(n * 0.15, 0.012 * RATE));
+    for (let i = 0; i < n; i++) this.data[i0 + i]! += f(i / RATE, i / n) * Math.min(1, (n - i) / release);
     return this;
   }
 
