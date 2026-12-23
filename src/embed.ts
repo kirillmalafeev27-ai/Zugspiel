@@ -19,12 +19,15 @@ export function mountTrain(container: HTMLElement, options: TrainOptions): { des
   container.append(root);
 
   let app: App | null = null;
+  let offDebug: (() => void) | undefined;
   let dead = false;
   const start = async (): Promise<void> => {
     const { App: Game } = await import('./app/App');
     if (dead) return;
     app = new Game(root, loading, options);
-    if (import.meta.env.DEV) (await import('./app/debug')).attachDebug(app);
+    if (import.meta.env.DEV) offDebug = (await import('./app/debug')).attachDebug(app);
+    // убрать игру могли, пока подгружались её части
+    if (dead) return offDebug?.();
     await app.start();
   };
   start().catch((e: unknown) => {
@@ -36,6 +39,7 @@ export function mountTrain(container: HTMLElement, options: TrainOptions): { des
   return {
     destroy() {
       dead = true;
+      offDebug?.();
       app?.destroy();
       root.remove();
     },

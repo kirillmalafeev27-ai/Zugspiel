@@ -98,6 +98,8 @@ export class App {
   private lessonAt = Infinity;
   /** окно потеряло фокус и его ещё не вернули */
   private away = false;
+  /** на общей странице последний тап пришёлся мимо игры: клавиши сейчас не её */
+  private elsewhere = false;
   private busy = false;
   private dead = false;
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
@@ -999,6 +1001,12 @@ export class App {
     this.cleanup.push(() => resize.disconnect());
 
     on(window, 'keydown', (e: KeyboardEvent) => this.onKey(e));
+    on(
+      window,
+      'pointerdown',
+      (e: PointerEvent) => (this.elsewhere = !this.root.contains(e.target as Node | null)),
+      { capture: true, passive: true },
+    );
     on(window, 'blur', () => {
       this.away = true;
       this.pause();
@@ -1031,13 +1039,10 @@ export class App {
 
   private onKey(e: KeyboardEvent): void {
     if (this.dead || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
-    const target = e.target as HTMLElement | null;
-    if (
-      target &&
-      !this.root.contains(target) &&
-      target.matches?.('input, textarea, select, [contenteditable]')
-    )
-      return;
+    // внутри чужой страницы игра слушает клавиши, только пока игрок занят ею
+    const target = e.target as Node | null;
+    const nobody = target === document.body || target === document.documentElement;
+    if (!this.root.contains(target) && (this.elsewhere || !nobody)) return;
     this.sound.unlock();
     this.away = false;
     this.host.byKeyboard = true;

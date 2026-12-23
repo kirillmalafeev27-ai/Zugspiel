@@ -141,6 +141,11 @@ export class Stage {
     this.watchers.forEach((f) => f());
     this.scene.tearDown();
     this.shop.destroy();
+    // Phaser бросает свой контекст WebGL сборщику мусора, а их на страницу — считаные
+    const { canvas, events } = this.game;
+    events.once(Phaser.Core.Events.DESTROY, () =>
+      setTimeout(() => canvas.getContext('webgl')?.getExtension('WEBGL_lose_context')?.loseContext()),
+    );
     this.game.destroy(true);
   }
 }

@@ -55,7 +55,13 @@ export class ScreenHost {
     restart(s.root);
     s.visible?.();
     s.root.tabIndex = -1;
-    ((this.byKeyboard && s.focus) || s.root).focus({ preventScroll: true });
+    if (!this.busyElsewhere) ((this.byKeyboard && s.focus) || s.root).focus({ preventScroll: true });
+  }
+
+  /** Игрок печатает в другом месте чужой страницы: фокус у него не отбираем */
+  private get busyElsewhere(): boolean {
+    const a = document.activeElement;
+    return !!a && a !== document.body && !this.root.parentElement?.contains(a);
   }
 
   close(): void {
@@ -69,9 +75,9 @@ export class ScreenHost {
     this.onChange(null);
   }
 
-  /** Tab ходит по кругу внутри экрана */
+  /** В окошке Tab ходит по кругу; из меню он выпускает дальше по странице */
   trap(e: KeyboardEvent): void {
-    if (e.key !== 'Tab' || !this.now) return;
+    if (e.key !== 'Tab' || !this.now?.root.matches('[role$="dialog"]')) return;
     const list = [
       ...this.now.root.querySelectorAll<HTMLElement>('button:not(:disabled), input, a[href]'),
     ].filter((n) => n.offsetParent !== null);

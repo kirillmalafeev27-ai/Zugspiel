@@ -12,7 +12,8 @@ export interface DevTools {
   __dev: { balance: typeof balance; botMove: typeof botMove };
 }
 
-export function attachDebug(app: App): void {
+/** Вернёт функцию «убрать за собой» */
+export function attachDebug(app: App): () => void {
   Object.assign(window, { __train: app, __dev: { balance, botMove } } satisfies DevTools);
   const box = document.createElement('div');
   box.hidden = true;
@@ -77,7 +78,6 @@ export function attachDebug(app: App): void {
   };
 
   const refresh = (): void => {
-    if (!app.root.isConnected) return clearInterval(timer);
     const { round } = app;
     if (halted && round && round.state.train.status !== 'arrived')
       // время стоит, а отвечать и класть рельсы можно
@@ -113,9 +113,14 @@ export function attachDebug(app: App): void {
     text.textContent = lines.join('\n');
   };
   const timer = setInterval(refresh, 250);
-  window.addEventListener('keydown', (e) => {
+  const toggle = (e: KeyboardEvent): void => {
     if (e.code !== 'Backquote') return;
     box.hidden = !box.hidden;
     refresh();
-  });
+  };
+  window.addEventListener('keydown', toggle);
+  return () => {
+    clearInterval(timer);
+    window.removeEventListener('keydown', toggle);
+  };
 }
