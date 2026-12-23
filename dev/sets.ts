@@ -1,0 +1,111 @@
+import type { BakeItem } from '../src/shared/toy3d/engine';
+import { trackMesh } from '../src/art/recipes/track';
+import { treeMesh } from '../src/art/recipes/tree';
+import { houseMesh } from '../src/art/recipes/house';
+import { personMesh, stationMasterMesh } from '../src/art/recipes/people';
+
+type Item = Omit<BakeItem, 'key' | 'ppu'> & { ppu?: number };
+
+export const sets: Record<string, () => Item[]> = {
+  rails: () => [
+    { mesh: trackMesh({ kind: 'straight', rot: 0 }, 0.1) },
+    { mesh: trackMesh({ kind: 'straight', rot: 1 }, 0.5) },
+    { mesh: trackMesh({ kind: 'curve', rot: 0 }, 0.3) },
+    { mesh: trackMesh({ kind: 'curve', rot: 1 }, 0.7) },
+    { mesh: trackMesh({ kind: 'curve', rot: 2 }, 0.2) },
+    { mesh: trackMesh({ kind: 'curve', rot: 3 }, 0.9) },
+    { mesh: trackMesh({ kind: 'cross', rot: 0 }, 0.4) },
+  ],
+  trees: () => [0, 1, 2].flatMap((s) => [{ mesh: treeMesh(s, 5 + s) }, { mesh: treeMesh(s, 50 + s) }]),
+  houses: () => [0, 1, 2, 3, 4].map((k) => ({ mesh: houseMesh(k, 7 + k) })),
+  people: () => [
+    ...[0, 1, 2, 3, 4, 5].map((i) => ({ mesh: personMesh(i, 'stand') })),
+    ...[0, 1, 2, 3, 4, 5].map((i) => ({ mesh: personMesh(i, i % 2 ? 'wave' : 'waveHigh') })),
+    { mesh: stationMasterMesh('idle') },
+    { mesh: stationMasterMesh('up') },
+    { mesh: stationMasterMesh('whistle') },
+  ],
+};
+import { locoMesh } from '../src/art/recipes/loco';
+import { carMesh } from '../src/art/recipes/cars';
+import { MeshBuilder } from '../src/shared/woodKit';
+import { compose, rotation } from '../src/shared/toy3d/vec';
+void compose;
+void rotation;
+void MeshBuilder;
+sets.train = () => [{ mesh: locoMesh() }, { mesh: carMesh(0) }, { mesh: carMesh(1) }];
+import { stationMesh } from '../src/art/recipes/station';
+import { depotMesh, gateMesh } from '../src/art/recipes/depot';
+import { platformMesh, platformSignMesh } from '../src/art/recipes/platform';
+import { semaphoreArmMesh, semaphoreLampMesh, semaphorePostMesh } from '../src/art/recipes/semaphore';
+import { duckMesh, pondMesh } from '../src/art/recipes/pond';
+sets.station = () => [{ mesh: stationMesh(1, [true, true]) }, { mesh: stationMesh(0, [false, true]) }];
+sets.depot = () => [
+  { mesh: depotMesh(0) },
+  { mesh: depotMesh(1) },
+  { mesh: gateMesh(0, 0) },
+  { mesh: gateMesh(0, 0.6) },
+  { mesh: gateMesh(0, 1) },
+  { mesh: gateMesh(1, 0) },
+  { mesh: gateMesh(1, 1) },
+];
+sets.small = () => [
+  { mesh: platformMesh() },
+  { mesh: platformSignMesh() },
+  { mesh: semaphorePostMesh() },
+  { mesh: semaphoreArmMesh() },
+  { mesh: semaphoreLampMesh('green'), shadow: false },
+  { mesh: semaphoreLampMesh('yellow'), shadow: false },
+  { mesh: semaphoreLampMesh('red'), shadow: false },
+  { mesh: duckMesh() },
+  {
+    mesh: pondMesh(
+      [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+      ],
+      3,
+    ),
+  },
+  {
+    mesh: pondMesh(
+      [
+        [0, 0],
+        [0, 1],
+      ],
+      4,
+    ),
+  },
+];
+import { chipMesh, confettiMesh, puffMesh } from '../src/art/recipes/steam';
+import { matMesh } from '../src/art/recipes/mat';
+import { trayMesh } from '../src/art/recipes/crate';
+import { TOP_CAMERA } from '../src/shared/toy3d/engine';
+import { glyphs } from '../src/art/glyphs';
+import { woodLetters } from '../src/shared/woodKit';
+sets.fx = () => [
+  ...[1, 2, 3, 4].map((i) => ({ mesh: puffMesh(i) })),
+  ...[1, 2, 3, 4, 5].map((i) => ({ mesh: chipMesh(i) })),
+  ...[0, 1, 2, 3, 4].map((i) => ({ mesh: confettiMesh(i) })),
+  {
+    mesh: trayMesh(2.6, 1.3, [
+      { x: -0.6, y: 0, w: 1.0, h: 1.0, z: 0.05 },
+      { x: 0.35, y: 0, w: 0.62, h: 0.62, z: 0.08 },
+      { x: 0.95, y: 0, w: 0.5, h: 0.5, z: 0.11 },
+    ]),
+    camera: TOP_CAMERA,
+  },
+];
+sets.mat = () => [{ mesh: matMesh(7, 9, 1) }];
+sets.words = () =>
+  ['Паровоз', 'KLACK!', 'ABFAHRT!', 'TSCHU-TSCHU'].map((t, i) => {
+    const m = new MeshBuilder();
+    woodLetters(
+      m,
+      glyphs(t).list,
+      i === 0 ? ['#2f5d4a', '#4f74b8', '#efe3c6', '#7a5aa6', '#8a5a3a', '#4f74b8', '#2f5d4a'] : ['#f4efe6'],
+      { seed: i + 3 },
+    );
+    return { mesh: m, camera: TOP_CAMERA };
+  });

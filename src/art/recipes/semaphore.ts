@@ -1,0 +1,91 @@
+import { palette } from '../../config/palette';
+import { MeshBuilder, brass, enamel, glow, turned, type V2, type V3 } from '../../shared/woodKit';
+import type { SignalColor } from '../../core/events';
+import { FACE_TILT } from './station';
+
+const S = palette.signal;
+
+/** Место столбика в клетке, высота оси крыла и огня */
+export const SEMAPHORE = {
+  spot: [-0.385, -0.36] as V2,
+  pivot: [0, 0.03, 0.86] as V3,
+  lamp: [0, 0.045, 0.62] as V3,
+  armLength: 0.5,
+} as const;
+
+/** Столбик с латунным шаром и чёрным щитком огня */
+export function semaphorePostMesh(): MeshBuilder {
+  const m = new MeshBuilder();
+  const post = enamel(S.post, { rough: 0.2, grain: 0.2 });
+  turned(
+    m,
+    [
+      [0, 0],
+      [0.095, 0],
+      [0.095, 0.03],
+      [0.05, 0.05],
+      [0.032, 0.09],
+      [0.026, 0.5],
+      [0.026, 0.94],
+      [0, 0.94],
+    ],
+    post,
+    0.012,
+    22,
+  );
+  m.use(enamel(S.arm, { grain: 0.1 }));
+  for (const z of [0.16, 0.3, 0.44]) m.group({ at: [0, 0, z] }, () => m.cylinder(0.0325, 0.06, 0.005, 22));
+  m.use(brass(palette.loco.brass));
+  m.group({ at: [0, 0, 0.965] }, () => m.ellipsoid(0.042));
+  m.group({ at: [0, 0, 0.035] }, () => m.torus(0.078, 0.008, 24, 8));
+  // щиток под огонь
+  m.group({ at: [0, 0.0, SEMAPHORE.lamp[2]], rx: FACE_TILT }, () => {
+    m.use(enamel('#201f22', { rough: 0.3, grain: 0 })).cylinder(0.118, 0.03, 0.01, 30);
+    m.use(brass(palette.loco.brass));
+    m.group({ at: [0, 0, 0.03] }, () => m.torus(0.108, 0.0085, 30, 8));
+  });
+  return m;
+}
+
+/** Крыло: белая доска в чёрную полоску, ось — в начале координат, лежит вправо (+x) */
+export function semaphoreArmMesh(): MeshBuilder {
+  const m = new MeshBuilder();
+  const l = SEMAPHORE.armLength;
+  const h = 0.062;
+  m.group({ rx: FACE_TILT }, () => {
+    // немецкий формсигнал: доска с круглым блином на конце
+    const outline = (d: number): V2[] => {
+      const r = h * 1.45 - d;
+      const top = h - d;
+      const a0 = Math.asin(top / r);
+      const pts: V2[] = [
+        [-0.09 + d, h * 0.72 - d],
+        [-0.09 + d, -h * 0.72 + d],
+      ];
+      for (let i = 0; i <= 26; i++) {
+        const a = -Math.PI + a0 + ((Math.PI * 2 - a0 * 2) * i) / 26;
+        pts.push([l + Math.cos(a) * r, Math.sin(a) * r]);
+      }
+      return pts;
+    };
+    m.use(enamel(S.armStripe, { grain: 0 })).extrude({ outer: outline(0) }, 0.026, 0.008);
+    m.group({ at: [0, 0, 0.012] }, () =>
+      m.use(enamel(S.arm, { grain: 0.1, rough: 0.2 })).extrude({ outer: outline(0.014) }, 0.02, 0.006),
+    );
+    m.use(enamel(S.armStripe, { grain: 0 }));
+    for (const x of [0.13, 0.27]) m.group({ at: [x, 0, 0.027] }, () => m.box(0.05, h * 1.5, 0.008, 0.002));
+    m.group({ at: [l, 0, 0.026] }, () => m.cylinder(h * 0.62, 0.009, 0.003, 20));
+    m.use(brass(palette.loco.brass));
+    m.group({ at: [0, 0, 0.02] }, () => m.cylinder(0.034, 0.024, 0.008, 20));
+  });
+  return m;
+}
+
+/** Огонь: выпуклая линза, светится сама. Центр — в начале координат. */
+export function semaphoreLampMesh(color: SignalColor): MeshBuilder {
+  const m = new MeshBuilder();
+  m.group({ rx: FACE_TILT }, () => {
+    m.use(glow(S[color])).ellipsoid(0.1, 0.1, 0.05, 28);
+  });
+  return m;
+}
