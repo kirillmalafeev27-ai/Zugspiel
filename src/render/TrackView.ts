@@ -55,7 +55,7 @@ export class TrackView {
     const { image, shade } = this.put(cell, piece, serial);
     const { y } = this.o.at(cell);
     if (this.calm) {
-      this.anim.run(120, (u) => image.setAlpha(u), { done: landed });
+      this.anim.run(balance.anim.layCalmMs, (u) => image.setAlpha(u), { done: landed });
       return;
     }
     let struck = false;
@@ -124,7 +124,7 @@ export class TrackView {
     const it = this.laid.get(cell);
     if (!it || this.calm) return;
     const { x } = this.o.at(cell);
-    this.anim.run(260, (u) => it.image.setX(wx(x) + Math.sin(u * 28) * 6 * (1 - u)), {
+    this.anim.run(balance.anim.denyMs, (u) => it.image.setX(wx(x) + Math.sin(u * 28) * 6 * (1 - u)), {
       ease: ease.linear,
       key: `no${cell}`,
     });

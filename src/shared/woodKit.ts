@@ -155,7 +155,8 @@ export function spanbaum(
   m: MeshBuilder,
   rng: Rng,
   size: { height: number; radius: number },
-  colors: { crown: string; curl: string; trunk: string },
+  /** `deep` — чем притемнена глубина кроны */
+  colors: { crown: string; curl: string; trunk: string; deep: string },
 ): void {
   const { height: h, radius } = size;
   turned(
@@ -173,7 +174,7 @@ export function spanbaum(
     0.012,
     18,
   );
-  const dark = rgb(mixCss(colors.crown, '#0c2a18', 0.3));
+  const dark = rgb(mixCss(colors.crown, colors.deep, 0.3));
   const light = rgb(colors.curl);
   const tiers = Math.round(6 + h * 3.4);
   m.use({ ...enamel(colors.crown, { seed: rng() }), coat: 0.3, rough: 0.5, grain: 0.7 });
@@ -229,7 +230,7 @@ export function spanbaum(
 }
 
 /** Комочек пара, как из ваты */
-export function cottonPuff(m: MeshBuilder, rng: Rng, r: number, color = '#ffffff'): void {
+export function cottonPuff(m: MeshBuilder, rng: Rng, r: number, color: string): void {
   m.use(cotton(color, { seed: rng() }));
   const parts = 6 + Math.floor(rng() * 3);
   for (let i = 0; i < parts; i++) {
@@ -242,12 +243,17 @@ export function cottonPuff(m: MeshBuilder, rng: Rng, r: number, color = '#ffffff
   }
 }
 
-/** Слово из деревянных брусков: у каждой буквы свой наклон, цвет и рисунок кисти */
+/** Слово из деревянных брусков: у каждой буквы свой наклон, цвет и рисунок кисти; `side` — дерево торцов */
 export function woodLetters(
   m: MeshBuilder,
   glyphs: readonly { shapes: Shape[]; x: number }[],
   colors: readonly string[],
-  { depth = 0.16, tilt = 0.07, seed = 1, side = '#d9b98a' } = {},
+  {
+    side,
+    depth = 0.16,
+    tilt = 0.07,
+    seed = 1,
+  }: { side: string; depth?: number; tilt?: number; seed?: number },
 ): void {
   const rng = mulberry32(seed);
   glyphs.forEach((g, i) => {

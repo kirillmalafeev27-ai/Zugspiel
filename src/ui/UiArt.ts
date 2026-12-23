@@ -114,6 +114,7 @@ export class UiArt {
         mesh: () => {
           const m = new MeshBuilder();
           woodLetters(m, glyphs(ru.title, { spacing: 0.08 }).list, TITLE_COLORS, {
+            side: palette.plain.block,
             seed: 4,
             depth: 0.26,
             tilt: 0.055,

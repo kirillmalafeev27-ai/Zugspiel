@@ -42,7 +42,7 @@ export function carMesh(index: 0 | 1, seated = 3): MeshBuilder {
   }
   // лунки
   for (const x of CAR.seats) {
-    m.use(enamel(mixCss(main, '#120c08', 0.62), { grain: 0.2, rough: 0.5 }));
+    m.use(enamel(mixCss(main, palette.deep.seat, 0.62), { grain: 0.2, rough: 0.5 }));
     m.group({ at: [x, 0, 0.303] }, () => m.cylinder(0.078, 0.009, 0.003, 24));
     m.use(gold);
     m.group({ at: [x, 0, 0.312] }, () => m.torus(0.081, 0.0075, 26, 8));
@@ -72,7 +72,7 @@ export function carMesh(index: 0 | 1, seated = 3): MeshBuilder {
     m.withBone(CAR_BONE.axle1 + i, () => {
       for (const s of [1, -1]) {
         m.group({ at: [x, s * 0.16, CAR.railZ + CAR.wheelR], rz: s > 0 ? 0 : Math.PI }, () =>
-          wheel(m, CAR.wheelR, 0.05, { rim: palette.loco.wheels, spoke: '#8f8a80' }),
+          wheel(m, CAR.wheelR, 0.05, { rim: palette.loco.wheels, spoke: palette.metal.spoke }),
         );
       }
     }),

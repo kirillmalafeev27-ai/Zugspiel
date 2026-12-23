@@ -1,8 +1,10 @@
+import { palette } from '../config/palette';
 import { ru } from '../i18n/ru';
 import { tips } from '../i18n/tips.ru';
 import { el } from './dom';
 
 const NS = 'http://www.w3.org/2000/svg';
+const P = palette.loco;
 
 /** Паровозик загрузки — пока настоящие игрушки ещё вытачиваются */
 function loco(): SVGSVGElement {
@@ -16,26 +18,26 @@ function loco(): SVGSVGElement {
     parent.append(n);
     return n;
   };
-  add('rect', { x: 30, y: 34, width: 66, height: 30, rx: 13, fill: '#2f5d4a' });
-  add('rect', { x: 34, y: 37, width: 58, height: 9, rx: 4.5, fill: '#5d9179', opacity: 0.8 });
-  add('rect', { x: 52, y: 32, width: 5, height: 34, fill: '#e0b24f' });
-  add('rect', { x: 10, y: 20, width: 32, height: 44, rx: 5, fill: '#2f5d4a' });
-  add('rect', { x: 5, y: 13, width: 42, height: 10, rx: 5, fill: '#7a4a2a' });
-  add('rect', { x: 17, y: 28, width: 18, height: 15, rx: 4, fill: '#ffe2a6' });
-  add('path', { d: 'M76 36l-3-20h16l-3 20z', fill: '#26483a' });
-  add('rect', { x: 70, y: 10, width: 22, height: 8, rx: 4, fill: '#e0b24f' });
-  add('circle', { cx: 65, cy: 33, r: 6, fill: '#e0b24f' });
-  add('circle', { cx: 96, cy: 48, r: 5, fill: '#ffe9b8' });
-  add('path', { d: 'M94 62h14l8 13H90z', fill: '#7a4a2a' });
-  add('rect', { x: 8, y: 62, width: 92, height: 7, rx: 3, fill: '#5b3a20' });
+  add('rect', { x: 30, y: 34, width: 66, height: 30, rx: 13, fill: P.body });
+  add('rect', { x: 34, y: 37, width: 58, height: 9, rx: 4.5, fill: palette.white, opacity: 0.22 });
+  add('rect', { x: 52, y: 32, width: 5, height: 34, fill: P.brass });
+  add('rect', { x: 10, y: 20, width: 32, height: 44, rx: 5, fill: P.body });
+  add('rect', { x: 5, y: 13, width: 42, height: 10, rx: 5, fill: P.cab });
+  add('rect', { x: 17, y: 28, width: 18, height: 15, rx: 4, fill: palette.house.window });
+  add('path', { d: 'M76 36l-3-20h16l-3 20z', fill: P.chimney });
+  add('rect', { x: 70, y: 10, width: 22, height: 8, rx: 4, fill: P.brass });
+  add('circle', { cx: 65, cy: 33, r: 6, fill: P.brass });
+  add('circle', { cx: 96, cy: 48, r: 5, fill: palette.ivory.lamp });
+  add('path', { d: 'M94 62h14l8 13H90z', fill: P.brass });
+  add('rect', { x: 8, y: 62, width: 92, height: 7, rx: 3, fill: P.cab });
   for (const [cx, r] of [
     [26, 14],
     [57, 11],
     [82, 11],
   ] as const) {
     const wheel = add('g', { class: 'loading__wheel', style: `transform-origin:${cx}px ${86 - r}px` });
-    add('circle', { cx, cy: 86 - r, r, fill: '#a3352c' }, wheel);
-    add('circle', { cx, cy: 86 - r, r: r * 0.62, fill: '#f0ddb4' }, wheel);
+    add('circle', { cx, cy: 86 - r, r, fill: P.wheels }, wheel);
+    add('circle', { cx, cy: 86 - r, r: r * 0.62, fill: palette.metal.spoke }, wheel);
     for (let i = 0; i < 3; i++)
       add(
         'rect',
@@ -44,12 +46,12 @@ function loco(): SVGSVGElement {
           y: 86 - r - 1.4,
           width: r * 1.4,
           height: 2.8,
-          fill: '#a3352c',
+          fill: P.wheels,
           transform: `rotate(${i * 60} ${cx} ${86 - r})`,
         },
         wheel,
       );
-    add('circle', { cx, cy: 86 - r, r: r * 0.24, fill: '#e0b24f' }, wheel);
+    add('circle', { cx, cy: 86 - r, r: r * 0.24, fill: P.brass }, wheel);
   }
   return svg;
 }

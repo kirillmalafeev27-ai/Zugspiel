@@ -91,7 +91,7 @@ export function wheel(
   });
 }
 
-const wheelLook = { rim: P.wheels, spoke: '#8f8a80' };
+const wheelLook = { rim: P.wheels, spoke: palette.metal.spoke };
 
 function axle(m: MeshBuilder, x: number, z: number, r: number, y: number, pin = 0): void {
   for (const s of [1, -1]) {
@@ -270,14 +270,14 @@ export function locoMesh(): MeshBuilder {
       0.006,
       20,
     );
-    m.use(enamel('#fbf3e0', { rough: 0.06, grain: 0 }));
+    m.use(enamel(palette.ivory.lamp, { rough: 0.06, grain: 0 }));
     m.group({ at: [0, 0, 0.05] }, () => m.ellipsoid(0.034, 0.034, 0.014, 18));
   });
 
   // передний брус и буфера
   m.use(dark);
   m.group({ at: [0.435, 0, 0.13] }, () => m.box(0.036, 0.4, 0.082, 0.01));
-  m.use(enamel('#e9dfc8', { grain: 0.2 }));
+  m.use(enamel(palette.ivory.beam, { grain: 0.2 }));
   for (const s of [1, -1]) m.group({ at: [0.452, s * 0.13, 0.135] }, () => m.box(0.008, 0.07, 0.072, 0.003));
   for (const s of [1, -1]) buffer(m, 0.45, s * 0.13, 0.171, 1);
   // метельник
@@ -331,14 +331,14 @@ export function locoMesh(): MeshBuilder {
 
 function cab(m: MeshBuilder, dark: Material, gold: Material): void {
   const green = enamel(P.body, { seed: 0.8, rough: 0.14 });
-  m.use(woodGrain('#7a5c40', { axis: 'y', grain: 0.6 }));
+  m.use(woodGrain(palette.plain.floor, { axis: 'y', grain: 0.6 }));
   m.group({ at: [-0.3, 0, 0.245] }, () => m.box(0.33, 0.37, 0.016, 0.004));
   // передняя стенка с круглыми окнами
   m.use(green);
   m.group({ at: [-0.135, 0, 0.245] }, () => m.box(0.03, 0.42, 0.33, 0.012));
   for (const s of [1, -1]) {
     m.group({ at: [-0.151, s * 0.13, 0.48], ry: -Math.PI / 2 }, () => {
-      m.use(enamel('#dfe8ee', { rough: 0.04, grain: 0 })).cylinder(0.044, 0.004, 0.002, 22);
+      m.use(enamel(palette.lacquer.glass, { rough: 0.04, grain: 0 })).cylinder(0.044, 0.004, 0.002, 22);
       m.use(gold).torus(0.046, 0.0085, 22, 8);
     });
     // бока с латунным поручнем
@@ -389,7 +389,7 @@ function cab(m: MeshBuilder, dark: Material, gold: Material): void {
   m.use(dark);
   m.group({ at: [-0.15, 0, 0.572], ry: 0.06 }, () => m.box(0.11, 0.47, 0.022, 0.01));
   // уголь в бункере
-  m.use(enamel('#1d1c1f', { rough: 0.35, grain: 0.8 }));
+  m.use(enamel(palette.lacquer.coal, { rough: 0.35, grain: 0.8 }));
   const lumps: [number, number, number][] = [
     [-0.425, -0.12, 0.034],
     [-0.42, -0.05, 0.03],
@@ -462,7 +462,7 @@ export function driver(m: MeshBuilder): void {
     m.group({ at: [x, y, LOCO.headZ], rz: face, rx: 0 }, () => {
       const r = 0.112;
       m.group({ rx: 0.1 }, () => {
-        head(m, r, H.skin, { hair: '#5a3a24' });
+        head(m, r, H.skin, { hair: palette.hair.hero });
         uniformCap(m, r, H.cap);
         // уши
         m.use(paint(mixCss(H.skin, palette.people.cheek, 0.25), { grain: 0.1 }));
@@ -486,7 +486,7 @@ export function driver(m: MeshBuilder): void {
     const hx = x + 0.085;
     const hy = -0.19;
     const hz = LOCO.shoulder - 0.13;
-    m.use(woodGrain('#caa06a')).tube(
+    m.use(woodGrain(palette.plain.stick)).tube(
       [
         [hx, hy, hz],
         [hx + 0.2, hy - 0.03, hz - 0.03],

@@ -43,7 +43,74 @@ export const palette = {
   steam: '#ffffff',
   good: '#3ddc84',
   bad: '#ff4d4d',
+
+  // ── дальше — мелочи, которых в плане нет: их видно, только если приглядеться ──
+
+  /** белила и сажа: ими осветляют кромки и чередуют доски */
+  white: '#ffffff',
+  black: '#000000',
+  /** дерево без краски, но и не бук: палочки, пол будки, стружка, торцы букв */
+  plain: { stick: '#caa06a', floor: '#7a5c40', shavings: '#e9d7b4', block: '#d9b98a' },
+  /** слоновая кость: буквы вывесок, ободки табличек, стекло фонаря */
+  ivory: { letter: '#fdf6e6', lamp: '#fbf3e0', beam: '#e9dfc8', rim: '#e9dcc0', line: '#f3e6c8' },
+  metal: { spoke: '#8f8a80', needle: '#c9ccd2', tin: '#b9bcc0', ferrule: '#d9c08a', slot: '#6d4d1c' },
+  lacquer: { coal: '#1d1c1f', shield: '#201f22', keyhole: '#3a2a14', glass: '#dfe8ee' },
+  face: { eye: '#1d1714', mouth: '#8a4436' },
+  hair: {
+    dark: '#4a3020',
+    brown: '#6b4a2a',
+    black: '#2f2420',
+    chestnut: '#7a4e2c',
+    umber: '#3a2a20',
+    grey: '#8d8a86',
+    hero: '#5a3a24',
+  },
+  hats: { bowler: '#33302f', top: '#2b2a33', straw: '#cdb48a', visor: '#26262b' },
+  suitcase: '#6f5a4c',
+  /** чем притемняют: щели стола, лунки, гнёзда в лотке, глубина кроны */
+  deep: {
+    deck: '#1c2a3c',
+    table: '#3a2716',
+    seat: '#120c08',
+    slot: '#0e1c0d',
+    crown: '#0c2a18',
+    carved: '#101010',
+  },
+  /** чем высветляют крыши: на тёмном фетре скат не должен сливаться в пятно */
+  roofLight: { tile: '#c4b3a4', chimney: '#c8a58a' },
+  /** краска линз: такая, чтобы после «проявки» на экране вышел ровно цвет огня */
+  lens: { green: '#38a961', yellow: '#d79a3d', red: '#e0322d' },
+
+  /** доски интерфейса; берёза брусков светлее и холоднее бука рельсов */
+  ui: {
+    birch: '#eddcbc',
+    plaque: '#f4e8cd',
+    card: '#efe0c2',
+    bubble: '#f4e8d0',
+    goodStain: '#3a6b48',
+    badStain: '#7a3428',
+  },
+
+  /** свет комнаты: лампа, сумерки к краям, вечернее окно, пылинки и блики */
+  glow: {
+    lamp: ['#ffc470', '#ffb05c', '#ff9646'],
+    dusk: ['#ffffff', '#fffaf0', '#ead6bd', '#a98a75', '#6a5257', '#44354a'],
+    window: '#96baff',
+    mote: ['#fff4d6', '#ffeec8'],
+    glint: ['#fffcf0', '#fff0c8', '#ffe2a0'],
+    ray: '#fff4d6',
+    ripple: '#ebf6ff',
+    spark: '#fff8e2',
+  },
+  /** стол, пока он ещё не испечён */
+  backdrop: '#b99a6d',
 } as const;
 
 /** Число 0xRRGGBB для Phaser */
 export const hex = (css: string): number => parseInt(css.slice(1), 16);
+
+/** Тот же цвет, но прозрачный: для градиентов на Canvas 2D */
+export const fade = (css: string, alpha: number): string => {
+  const n = hex(css);
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${alpha})`;
+};

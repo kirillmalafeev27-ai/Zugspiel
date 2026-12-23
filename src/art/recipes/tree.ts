@@ -10,6 +10,6 @@ export const TREE_SIZES = [
 
 export function treeMesh(size: number, seed: number): MeshBuilder {
   const m = new MeshBuilder();
-  spanbaum(m, mulberry32(seed), TREE_SIZES[size]!, palette.tree);
+  spanbaum(m, mulberry32(seed), TREE_SIZES[size]!, { ...palette.tree, deep: palette.deep.crown });
   return m;
 }

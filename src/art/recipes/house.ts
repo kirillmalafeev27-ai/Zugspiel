@@ -62,7 +62,7 @@ export function gableRoof(
       );
     }
   }
-  m.use({ ...look, color: mixCss(look.color, '#ffffff', 0.1) });
+  m.use({ ...look, color: mixCss(look.color, palette.white, 0.1) });
   m.group({ at: [0, 0, top - 0.012], ry: Math.PI / 2 }, () =>
     m.group({ at: [0, 0, -(w / 2 + over + 0.006)] }, () =>
       m.cylinder(0.024, w + over * 2 + 0.012, 0.008, 12),
@@ -94,7 +94,7 @@ export function gableWalls(
 }
 
 function chimney(m: MeshBuilder, x: number, y: number, z: number): void {
-  m.use(paint(mixCss(P.roof, '#c8a58a', 0.35)));
+  m.use(paint(mixCss(P.roof, palette.roofLight.chimney, 0.35)));
   m.group({ at: [x, y, z] }, () => m.box(0.085, 0.085, 0.2, 0.01));
   m.use(paint(P.frame));
   m.group({ at: [x, y, z + 0.19] }, () => m.box(0.11, 0.11, 0.03, 0.01));
@@ -110,8 +110,7 @@ function door(m: MeshBuilder, x: number, y: number, h: number, color: string): v
   });
 }
 
-/** Крыши чуть светлее палитры в бликах: на тёмном фетре скат не должен сливаться в пятно */
-const ROOF = mixCss(P.roof, '#c4b3a4', 0.14);
+const ROOF = mixCss(P.roof, palette.roofLight.tile, 0.14);
 
 /** Крашеная подставка: натуральное дерево на поле — только у рельсов */
 export const BASE_COLOR = mixCss(P.frame, P.wall, 0.3);

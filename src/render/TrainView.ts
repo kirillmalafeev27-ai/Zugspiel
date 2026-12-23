@@ -317,7 +317,8 @@ export class TrainView {
     // качнулся в одну сторону, потом в другую — и лёг с отскоком
     const fall = Math.min(1, Math.max(0, (t - 0.42) / 0.5));
     let roll = calm ? 0 : Math.sin(Math.min(t, 0.42) * 15) * 0.16 * (1 - fall);
-    const bounce = fall >= 1 ? Math.abs(Math.sin((t - 0.92) * 11)) * 0.16 * Math.exp(-(t - 0.92) * 5) : 0;
+    const bounce =
+      fall >= 1 && !calm ? Math.abs(Math.sin((t - 0.92) * 11)) * 0.16 * Math.exp(-(t - 0.92) * 5) : 0;
     roll += (fall * fall * 1.34 - bounce) * 1;
     const side = this.wreckSide;
     const c = Math.cos(a);
@@ -353,7 +354,8 @@ export class TrainView {
       -Math.sin(a) * 0.34 + Math.cos(a) * side * 0.72,
     ] as const;
     const z = 0.24 * (1 - u) + Math.sin(u * Math.PI) * 0.85;
-    const land = u >= 1 ? Math.exp(-(t - 1.06) * 6) * Math.abs(Math.sin((t - 1.06) * 14)) * 0.08 : 0;
+    const land =
+      u >= 1 && !this.calm ? Math.exp(-(t - 1.06) * 6) * Math.abs(Math.sin((t - 1.06) * 14)) * 0.08 : 0;
     d.at = {
       x: loco.at.x + from[0] + (to[0] - from[0]) * u,
       y: loco.at.y + from[1] + (to[1] - from[1]) * u,

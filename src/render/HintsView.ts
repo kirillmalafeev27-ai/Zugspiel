@@ -72,7 +72,9 @@ export class Semaphore {
     return [this.post, this.shade, this.arm, ...Object.values(this.lamps), this.halo, this.pool];
   }
 
+  private shown = false;
   private show(on: boolean): void {
+    this.shown = on;
     for (const p of this.parts) p.setVisible(on);
   }
 
@@ -87,7 +89,10 @@ export class Semaphore {
     if (!from || instant || this.calm) {
       this.put(to.x, to.y, 0, 1);
       if (!from && !instant && !this.calm)
-        this.anim.run(220, (u) => this.put(to.x, to.y, 0, u), { ease: ease.outBack, key: 'sem' });
+        this.anim.run(balance.anim.signalInMs, (u) => this.put(to.x, to.y, 0, u), {
+          ease: ease.outBack,
+          key: 'sem',
+        });
       return;
     }
     this.anim.run(
@@ -106,15 +111,19 @@ export class Semaphore {
     this.leaving = true;
     const { x, y } = this.spot;
     this.setColor('green');
-    this.anim.run(380, (u) => this.put(x, y, this.calm ? 0 : Math.sin(u * Math.PI) * 0.4, 1 - u), {
-      delay: 650,
-      ease: ease.in,
-      key: 'sem',
-      done: () => {
-        this.spot = null;
-        this.show(false);
+    this.anim.run(
+      balance.anim.signalLeaveMs,
+      (u) => this.put(x, y, this.calm ? 0 : Math.sin(u * Math.PI) * 0.4, 1 - u),
+      {
+        delay: balance.anim.signalLeaveAfterMs,
+        ease: ease.in,
+        key: 'sem',
+        done: () => {
+          this.spot = null;
+          this.show(false);
+        },
       },
-    });
+    );
   }
 
   private put(x: number, y: number, z: number, k: number): void {
@@ -150,7 +159,7 @@ export class Semaphore {
   }
 
   update(dt: number): void {
-    if (!this.spot) return;
+    if (!this.spot || !this.shown) return;
     this.clock += dt;
     this.arm.setRotation(this.angle);
     const tint = hex(palette.signal[this.color]);
@@ -285,10 +294,14 @@ export class HintsView {
       );
     } else {
       this.ghost.setRotation(0);
-      this.anim.run(160, (u) => this.ghost.setScale(0.72 + 0.28 * u).setAlpha(Math.min(1, 0.3 + u)), {
-        ease: ease.outBack,
-        key: 'ghost',
-      });
+      this.anim.run(
+        balance.anim.ghostInMs,
+        (u) => this.ghost.setScale(0.72 + 0.28 * u).setAlpha(Math.min(1, 0.3 + u)),
+        {
+          ease: ease.outBack,
+          key: 'ghost',
+        },
+      );
     }
   }
 
@@ -299,7 +312,7 @@ export class HintsView {
     this.routeKey = key;
     const old = this.routeImages;
     if (old.length)
-      this.anim.run(180, (u) => old.forEach((i) => i.setAlpha(1 - u)), {
+      this.anim.run(balance.anim.routeOutMs, (u) => old.forEach((i) => i.setAlpha(1 - u)), {
         ease: ease.linear,
         done: () => old.forEach((i) => i.destroy()),
       });
@@ -310,7 +323,10 @@ export class HintsView {
       const image = this.art.image(this.scene, keys.hint({ kind, rot }), wx(x), wy(y));
       this.layers.glow.add(image);
       if (!instant && !this.calm)
-        this.anim.run(160, (u) => image.setAlpha(u), { delay: 40 + i * 35, ease: ease.linear });
+        this.anim.run(balance.anim.routeInMs, (u) => image.setAlpha(u), {
+          delay: (i + 1) * balance.anim.routeStepMs,
+          ease: ease.linear,
+        });
       if (!instant && !this.calm) image.setAlpha(0);
       return image;
     });

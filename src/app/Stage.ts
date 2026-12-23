@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Workshop, type ArtNeed, type CellRect } from '../art/Workshop';
 import { balance } from '../config/balance';
+import { palette } from '../config/palette';
 import type { Level } from '../core/board';
 import type { SfxLang } from '../i18n/sfx.de';
 import { orient } from '../render/orientation';
@@ -41,7 +42,7 @@ export class Stage {
       width: Math.round(size.w * dpr),
       height: Math.round(size.h * dpr),
       scale: { mode: Phaser.Scale.NONE, zoom: 1 / dpr },
-      backgroundColor: '#b99a6d',
+      backgroundColor: palette.backdrop,
       banner: false,
       audio: { noAudio: true },
       // касания канва слушает сама: Phaser помнит её границы и ошибается, когда страница сдвинулась

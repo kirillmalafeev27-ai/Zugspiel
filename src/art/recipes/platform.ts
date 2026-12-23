@@ -11,7 +11,7 @@ export function platformMesh(): MeshBuilder {
   const n = 6;
   for (let i = 0; i < n; i++) {
     m.use(
-      enamel(mixCss(DECK_COLOR, i % 2 ? '#ffffff' : '#1c2a3c', 0.08), {
+      enamel(mixCss(DECK_COLOR, i % 2 ? palette.white : palette.deep.deck, 0.08), {
         axis: 'x',
         seed: (0.13 + i * 0.31) % 1,
         grain: 0.9,
@@ -53,7 +53,7 @@ export function platformSignMesh(): MeshBuilder {
     m.group({ at: [0, 0, 0.012] }, () =>
       m.use(enamel(palette.station.sign, { grain: 0.1 })).box(0.205, 0.205, 0.016, 0.007),
     );
-    m.use(enamel('#fdf6e6', { grain: 0 }));
+    m.use(enamel(palette.ivory.letter, { grain: 0 }));
     m.group({ at: [-0.026, -0.048, 0.022] }, () => m.cylinder(0.028, 0.014, 0.004, 18));
     m.group({ at: [-0.026, 0.028, 0.022] }, () => m.box(0.075, 0.105, 0.014, 0.005));
     m.group({ at: [0.05, 0.046, 0.022] }, () => m.box(0.05, 0.062, 0.014, 0.005));

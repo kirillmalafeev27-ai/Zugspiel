@@ -51,7 +51,7 @@ export function tableMesh(x0: number, y0: number, w: number, h: number, seed: nu
     y += d;
   }
   // тёмные щели между досками
-  m.use(woodGrain(mixCss(palette.tableGrain, '#3a2716', 0.72), { axis: 'x', grain: 0.3 }));
+  m.use(woodGrain(mixCss(palette.tableGrain, palette.deep.table, 0.72), { axis: 'x', grain: 0.3 }));
   m.grid(1, 1, (i, j) => ({ p: [x0 + w * i, y0 + h * j, -0.012], n: [0, 0, 1] }));
   return m;
 }
@@ -81,7 +81,7 @@ export function spoolMesh(): MeshBuilder {
   m.use(felt(palette.felt.stitch, { grain: 0.9 }));
   for (let i = 0; i < 10; i++)
     m.group({ at: [0, 0, 0.09 + i * 0.0245] }, () => m.torus(0.128 + (i % 2) * 0.006, 0.0165, 32, 8));
-  m.use(brass('#c9ccd2', { rough: 0.12 }));
+  m.use(brass(palette.metal.needle, { rough: 0.12 }));
   m.tube(
     [
       [0.12, 0.1, 0.12],
@@ -118,7 +118,7 @@ export function paintPotMesh(color: string, brush: boolean): MeshBuilder {
       [0.17, 0.235],
       [0, 0.235],
     ],
-    brass('#b9bcc0', { rough: 0.28 }),
+    brass(palette.metal.tin, { rough: 0.28 }),
     0.006,
     34,
   );
@@ -146,7 +146,7 @@ export function paintPotMesh(color: string, brush: boolean): MeshBuilder {
       (t) => 0.02 - t * 0.006,
       12,
     );
-    m.use(brass('#d9c08a'));
+    m.use(brass(palette.metal.ferrule));
     m.tube(
       [
         [0.03, 0.028, 0.183],

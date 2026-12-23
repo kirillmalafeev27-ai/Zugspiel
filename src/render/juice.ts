@@ -125,7 +125,7 @@ export class Juice {
         const c = train.chimney;
         world.openGate(true);
         world.masterPose('whistle');
-        anim.after(1500, () => world.masterLeave());
+        anim.after(balance.anim.masterLeaveAfterMs, () => world.masterLeave());
         sound.play('whistle', { pan: p.pan(c.x) });
         particles.cloud(c.x, c.y, this.calm ? 2 : 6, 0.8);
         this.say('abfahrt', c.x, c.y, { size: 1.1 });
@@ -134,7 +134,7 @@ export class Juice {
       }
       case 'SPEED':
         this.say('schneller', wx(train.loco.x), wy(train.loco.y));
-        if (train.mood === 'ride') this.moodFor('fast', 2200);
+        if (train.mood === 'ride') this.moodFor('fast', balance.anim.moodFastMs);
         break;
       case 'SIGNAL': {
         const moving = state.train.status === 'moving';
@@ -195,7 +195,7 @@ export class Juice {
     const { x, y } = this.at(cell);
     this.say('einsteigen', x, y);
     sound.play('steps', { pan: pan(x) });
-    this.moodFor('greet', 2600);
+    this.moodFor('greet', balance.anim.moodGreetMs);
     const car = train.pegs.findIndex((c) => c.every((v) => v === 0));
     const slot = car < 0 ? group : car;
     let seated = 0;
@@ -207,7 +207,7 @@ export class Juice {
         const s = train.seat(slot, i);
         sound.play('ding', { pan: pan(s.x), rate: bellRate(seated) });
         if (!this.calm)
-          anim.run(320, (u) => (train.pegHop[slot]![i] = Math.sin(u * Math.PI) * 0.14), {
+          anim.run(balance.anim.pegHopMs, (u) => (train.pegHop[slot]![i] = Math.sin(u * Math.PI) * 0.14), {
             ease: ease.linear,
           });
         if (++seated === 3) {
@@ -225,9 +225,11 @@ export class Juice {
     const { x, y } = this.at(state.level.station.cell);
     sound.tension('calm');
     sound.play('horn', { pan: pan(x) });
-    anim.after(500, () => sound.play('bell', { pan: pan(x) }));
+    anim.after(balance.anim.bellAfterMs, () => sound.play('bell', { pan: pan(x) }));
     this.say(tight ? 'knapp' : 'angekommen', x, y, { size: 1.15, hold: 1.7 });
-    anim.after(420, () => particles.confetti(x, y - UNIT * 0.3, this.calm ? 10 : 36));
+    anim.after(balance.anim.confettiAfterMs, () =>
+      particles.confetti(x, y - UNIT * 0.3, this.calm ? 10 : 36),
+    );
   }
 
   private crash(): void {
@@ -241,23 +243,23 @@ export class Juice {
     sound.tension('calm');
     sound.play('crack', { pan: pan(px) });
     this.say('entgleist', px, py, { size: 1.12, hold: 1.3 });
-    anim.after(820, () => {
+    anim.after(balance.anim.boomAfterMs, () => {
       sound.play('boom', { pan: pan(px) });
       sound.play('steam', { pan: pan(px) });
       particles.cloud(px, py - UNIT * 0.2, this.calm ? 4 : 14, 1.35);
       shake(6);
     });
-    anim.after(1250, () => this.say('oje', px + UNIT * 0.4, py, { hold: 1.2 }));
+    anim.after(balance.anim.ojeAfterMs, () => this.say('oje', px + UNIT * 0.4, py, { hold: 1.2 }));
   }
 
   update(dt: number, moving: boolean): void {
     this.sinceTschu += dt * 1000;
     this.sinceWord += dt * 1000;
-    if (moving && this.sinceTschu > balance.anim.chuffWordEveryMs && this.sinceWord > 2600) {
+    const { chuffWordEveryMs, chuffWordQuietMs } = balance.anim;
+    if (moving && this.sinceTschu > chuffWordEveryMs && this.sinceWord > chuffWordQuietMs) {
       this.sinceTschu = 0;
       const c = this.p.train.chimney;
       this.say('tschu', c.x, c.y, { size: 0.72 });
-      this.sinceWord = 2000;
     }
   }
 }

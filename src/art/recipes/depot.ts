@@ -19,7 +19,7 @@ function plankWall(m: MeshBuilder, w: number, h: number, seed: number): void {
   const n = Math.max(3, Math.round(w / 0.11));
   for (let i = 0; i < n; i++) {
     m.use(
-      paint(mixCss(D.wall, '#ffffff', ((i * 37) % 10) / 90), {
+      paint(mixCss(D.wall, palette.white, ((i * 37) % 10) / 90), {
         seed: (seed + i * 0.17) % 1,
         grain: 0.7,
         axis: 'z',
@@ -58,7 +58,7 @@ const post = (m: MeshBuilder, x: number, y: number, h: number): void => {
 export function depotMesh(out: Out, part: 'back' | 'front'): MeshBuilder {
   const m = new MeshBuilder();
   const roof = (i: number): ReturnType<typeof enamel> =>
-    enamel(mixCss(D.roof, '#ffffff', 0.05 + (i % 2) * 0.05), {
+    enamel(mixCss(D.roof, palette.white, 0.05 + (i % 2) * 0.05), {
       rough: 0.24,
       seed: (0.15 + i * 0.27) % 1,
       axis: out === 0 ? 'y' : 'x',
@@ -121,7 +121,7 @@ export function gateMesh(out: Out, open: number): MeshBuilder {
         const w = 0.385;
         for (let i = 0; i < 3; i++) {
           m.use(
-            enamel(mixCss(D.door, '#ffffff', i === 1 ? 0.1 : 0.03), {
+            enamel(mixCss(D.door, palette.white, i === 1 ? 0.1 : 0.03), {
               axis: 'z',
               seed: 0.2 + i * 0.3,
               grain: 0.8,

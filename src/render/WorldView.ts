@@ -231,10 +231,14 @@ export class WorldView {
     this.art.dress(m.image, keys.master(pose));
     this.art.dress(m.shade, `${keys.master(pose)}:shadow`);
     if (this.calm) return;
-    this.anim.run(260, (u) => m.image.setY(wy(m.y, 0.12 + Math.sin(u * Math.PI) * 0.12)), {
-      ease: ease.linear,
-      key: 'master',
-    });
+    this.anim.run(
+      balance.anim.masterHopMs,
+      (u) => m.image.setY(wy(m.y, 0.12 + Math.sin(u * Math.PI) * 0.12)),
+      {
+        ease: ease.linear,
+        key: 'master',
+      },
+    );
   }
 
   /** Поезд ушёл — начальник станции уходит пить чай: соседняя клетка снова видна целиком */
@@ -245,9 +249,9 @@ export class WorldView {
     const dx = this.o.landscape ? -1.6 : m.x > this.o.cols / 2 ? 1.6 : -1.6;
     const dy = this.o.landscape ? 0.4 : 0.9;
     this.anim.run(
-      900,
+      balance.anim.masterLeaveMs,
       (u) => {
-        const z = 0.12 + Math.abs(Math.sin(u * Math.PI * 4)) * 0.12;
+        const z = 0.12 + (this.calm ? 0 : Math.abs(Math.sin(u * Math.PI * 4)) * 0.12);
         m.image.setPosition(wx(m.x + dx * u), wy(m.y + dy * u, z)).setAlpha(1 - Math.max(0, u - 0.7) / 0.3);
         m.shade.setPosition(wx(m.x + dx * u), wy(m.y + dy * u)).setAlpha(1 - Math.max(0, u - 0.7) / 0.3);
       },
@@ -274,7 +278,7 @@ export class WorldView {
       }
       f.busy = true;
       this.anim.run(
-        300,
+        balance.anim.figureHopMs,
         (u) =>
           this.move(
             f,
@@ -282,7 +286,12 @@ export class WorldView {
             from.y + (to.y - from.y) * u,
             this.calm ? 0 : Math.sin(u * Math.PI) * 0.3,
           ),
-        { delay: i * 55, ease: ease.linear, done: () => (f.busy = false), key: `figure${f.index}` },
+        {
+          delay: i * balance.anim.figureStepMs,
+          ease: ease.linear,
+          done: () => (f.busy = false),
+          key: `figure${f.index}`,
+        },
       );
     });
   }
@@ -325,7 +334,7 @@ export class WorldView {
           f.shade.setPosition(x, y).setAlpha(0.8 * (1 - u));
         },
         {
-          delay: i * 170,
+          delay: i * balance.anim.boardStepMs,
           ease: ease.linear,
           key: `figure${f.index}`,
           done: () => {
@@ -359,10 +368,14 @@ export class WorldView {
       const from = t.images[0]!.alpha;
       if (instant) for (const im of t.images) im.setAlpha(to);
       else
-        this.anim.run(180, (u) => t.images.forEach((im) => im.setAlpha(from + (to - from) * u)), {
-          ease: ease.linear,
-          key: `tall${i}`,
-        });
+        this.anim.run(
+          balance.anim.fadeTallMs,
+          (u) => t.images.forEach((im) => im.setAlpha(from + (to - from) * u)),
+          {
+            ease: ease.linear,
+            key: `tall${i}`,
+          },
+        );
     });
   }
 

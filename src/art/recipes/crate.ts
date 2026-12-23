@@ -19,7 +19,7 @@ export function trayMesh(
   m.use(woodGrain(wood.wood, { axis: 'y', seed: 0.8 }));
   for (const s of [-1, 1]) m.group({ at: [s * (w / 2 - t / 2), 0, 0] }, () => m.box(t, h, 0.2, 0.026, 3));
   for (const s of slots) {
-    m.use(paint(mixCss(palette.felt.dark, '#10200f', 0.25), { rough: 0.9, coat: 0, grain: 0.3 }));
+    m.use(paint(mixCss(palette.felt.dark, palette.deep.slot, 0.22), { rough: 0.9, coat: 0, grain: 0.3 }));
     m.group({ at: [s.x, s.y, 0.02] }, () => m.box(s.w, s.h, s.z, 0.03, 3));
   }
   m.use(brass(palette.loco.brass));

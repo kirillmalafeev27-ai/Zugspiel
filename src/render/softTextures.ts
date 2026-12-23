@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { fade, palette } from '../config/palette';
 
 /** Мягкие пятна света и тени: рисуются один раз на Canvas 2D */
 export const soft = {
@@ -24,6 +25,10 @@ export const soft = {
 
 type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
 
+const G = palette.glow;
+/** Белая маска: цвет ей даёт тот, кто рисует */
+const mask = (alpha: number): string => fade(palette.white, alpha);
+
 const radial =
   (stops: readonly [number, string][], cx = 0.5, cy = 0.5, r = 0.5): Draw =>
   (g, w, h) => {
@@ -39,10 +44,10 @@ const DRAW: Record<keyof typeof soft, { w: number; h: number; draw: Draw }> = {
     h: 160,
     draw: (g, w, h) => {
       // мягкий скруглённый квадрат: размытие тенью, чтобы работало и без filter
-      g.shadowColor = '#fff';
+      g.shadowColor = palette.white;
       g.shadowBlur = 26;
       g.shadowOffsetX = w * 2;
-      g.fillStyle = '#fff';
+      g.fillStyle = palette.white;
       for (let i = 0; i < 2; i++) {
         g.beginPath();
         g.roundRect(-w * 2 + 34, 34, w - 68, h - 68, 22);
@@ -55,30 +60,30 @@ const DRAW: Record<keyof typeof soft, { w: number; h: number; draw: Draw }> = {
     h: 128,
     // середина почти пустая: линза светится сама, иначе сложение цветов уводит зелёный в бирюзу
     draw: radial([
-      [0, 'rgba(255,255,255,0.12)'],
-      [0.12, 'rgba(255,255,255,0.16)'],
-      [0.22, 'rgba(255,255,255,0.62)'],
-      [0.36, 'rgba(255,255,255,0.3)'],
-      [0.6, 'rgba(255,255,255,0.09)'],
-      [1, 'rgba(255,255,255,0)'],
+      [0, mask(0.12)],
+      [0.12, mask(0.16)],
+      [0.22, mask(0.62)],
+      [0.36, mask(0.3)],
+      [0.6, mask(0.09)],
+      [1, mask(0)],
     ]),
   },
   pool: {
     w: 128,
     h: 128,
     draw: radial([
-      [0, 'rgba(255,255,255,0.75)'],
-      [0.5, 'rgba(255,255,255,0.3)'],
-      [1, 'rgba(255,255,255,0)'],
+      [0, mask(0.75)],
+      [0.5, mask(0.3)],
+      [1, mask(0)],
     ]),
   },
   mote: {
     w: 24,
     h: 24,
     draw: radial([
-      [0, 'rgba(255,244,214,1)'],
-      [0.3, 'rgba(255,238,200,0.5)'],
-      [1, 'rgba(255,238,200,0)'],
+      [0, fade(G.mote[0], 1)],
+      [0.3, fade(G.mote[1], 0.5)],
+      [1, fade(G.mote[1], 0)],
     ]),
   },
   lamp: {
@@ -86,10 +91,10 @@ const DRAW: Record<keyof typeof soft, { w: number; h: number; draw: Draw }> = {
     h: 256,
     draw: radial(
       [
-        [0, 'rgba(255,196,112,0.55)'],
-        [0.3, 'rgba(255,176,92,0.3)'],
-        [0.7, 'rgba(255,150,70,0.07)'],
-        [1, 'rgba(255,150,70,0)'],
+        [0, fade(G.lamp[0], 0.55)],
+        [0.3, fade(G.lamp[1], 0.3)],
+        [0.7, fade(G.lamp[2], 0.07)],
+        [1, fade(G.lamp[2], 0)],
       ],
       0.5,
       0.5,
@@ -101,12 +106,12 @@ const DRAW: Record<keyof typeof soft, { w: number; h: number; draw: Draw }> = {
     h: 512,
     draw: radial(
       [
-        [0, '#ffffff'],
-        [0.4, '#fffaf0'],
-        [0.58, '#ead6bd'],
-        [0.76, '#a98a75'],
-        [0.9, '#6a5257'],
-        [1, '#44354a'],
+        [0, G.dusk[0]],
+        [0.4, G.dusk[1]],
+        [0.58, G.dusk[2]],
+        [0.76, G.dusk[3]],
+        [0.9, G.dusk[4]],
+        [1, G.dusk[5]],
       ],
       0.42,
       0.38,
@@ -118,10 +123,10 @@ const DRAW: Record<keyof typeof soft, { w: number; h: number; draw: Draw }> = {
     h: 256,
     draw: (g, w) => {
       // свет вечернего окна лежит на столе косо и мягко: переплёт едва угадывается
-      g.shadowColor = 'rgba(150,186,255,0.8)';
+      g.shadowColor = fade(G.window, 0.8);
       g.shadowBlur = 24;
       g.shadowOffsetX = w * 2;
-      g.fillStyle = '#fff';
+      g.fillStyle = palette.white;
       // сдвиг за край — в самом преобразовании: наклон не должен утащить окно вверх
       g.setTransform(0.84, 0.13, -0.35, 0.84, 64 - w * 2, 10);
       for (const x of [56, 128]) for (const y of [48, 128]) g.fillRect(x, y, 58, 66);
@@ -133,9 +138,9 @@ const DRAW: Record<keyof typeof soft, { w: number; h: number; draw: Draw }> = {
     draw: (g, w, h) => {
       g.translate(w / 2, h / 2);
       const core = g.createRadialGradient(0, 0, 0, 0, 0, 20);
-      core.addColorStop(0, 'rgba(255,252,240,1)');
-      core.addColorStop(0.25, 'rgba(255,240,200,0.6)');
-      core.addColorStop(1, 'rgba(255,226,160,0)');
+      core.addColorStop(0, fade(G.glint[0], 1));
+      core.addColorStop(0.25, fade(G.glint[1], 0.6));
+      core.addColorStop(1, fade(G.glint[2], 0));
       g.fillStyle = core;
       g.fillRect(-w / 2, -h / 2, w, h);
       for (const [a, len] of [
@@ -147,9 +152,9 @@ const DRAW: Record<keyof typeof soft, { w: number; h: number; draw: Draw }> = {
         g.save();
         g.rotate(a);
         const ray = g.createLinearGradient(-len, 0, len, 0);
-        ray.addColorStop(0, 'rgba(255,244,214,0)');
-        ray.addColorStop(0.5, 'rgba(255,252,240,1)');
-        ray.addColorStop(1, 'rgba(255,244,214,0)');
+        ray.addColorStop(0, fade(G.ray, 0));
+        ray.addColorStop(0.5, fade(G.glint[0], 1));
+        ray.addColorStop(1, fade(G.ray, 0));
         g.fillStyle = ray;
         g.beginPath();
         g.moveTo(-len, 0);
@@ -167,9 +172,9 @@ const DRAW: Record<keyof typeof soft, { w: number; h: number; draw: Draw }> = {
       g.translate(w / 2, h / 2);
       g.scale(1, 0.16);
       const r = g.createRadialGradient(0, 0, 0, 0, 0, w / 2);
-      r.addColorStop(0, 'rgba(255,255,255,0.9)');
-      r.addColorStop(0.5, 'rgba(235,246,255,0.35)');
-      r.addColorStop(1, 'rgba(235,246,255,0)');
+      r.addColorStop(0, mask(0.9));
+      r.addColorStop(0.5, fade(G.ripple, 0.35));
+      r.addColorStop(1, fade(G.ripple, 0));
       g.fillStyle = r;
       g.fillRect(-w / 2, -h * 3.2, w, h * 6.4);
     },
@@ -179,7 +184,7 @@ const DRAW: Record<keyof typeof soft, { w: number; h: number; draw: Draw }> = {
     h: 48,
     draw: (g, w, h) => {
       g.translate(w / 2, h / 2);
-      g.fillStyle = 'rgba(255,248,226,0.95)';
+      g.fillStyle = fade(G.spark, 0.95);
       g.beginPath();
       for (let i = 0; i < 8; i++) {
         const r = i % 2 ? 4 : 22;

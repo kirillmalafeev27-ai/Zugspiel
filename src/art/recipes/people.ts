@@ -33,23 +33,30 @@ export const PASSENGERS: readonly PersonLook[] = [
   {
     coat: P.blue,
     hat: 'bowler',
-    hatColor: '#33302f',
+    hatColor: palette.hats.bowler,
     extra: 'moustache',
-    hair: '#4a3020',
+    hair: palette.hair.dark,
     buttons: palette.loco.brass,
   },
-  { coat: P.purple, hat: 'scarf', hatColor: P.white, hair: '#6b4a2a' },
-  { coat: P.brown, hat: 'beret', hatColor: P.blue, hair: '#2f2420', buttons: P.white },
-  { coat: P.white, hat: 'straw', hatColor: '#cdb48a', hair: '#7a4e2c', extra: 'braids', buttons: P.purple },
+  { coat: P.purple, hat: 'scarf', hatColor: P.white, hair: palette.hair.brown },
+  { coat: P.brown, hat: 'beret', hatColor: P.blue, hair: palette.hair.black, buttons: P.white },
+  {
+    coat: P.white,
+    hat: 'straw',
+    hatColor: palette.hats.straw,
+    hair: palette.hair.chestnut,
+    extra: 'braids',
+    buttons: P.purple,
+  },
   {
     coat: P.purple,
     hat: 'top',
-    hatColor: '#2b2a33',
-    hair: '#8d8a86',
+    hatColor: palette.hats.top,
+    hair: palette.hair.grey,
     extra: 'beard',
     buttons: palette.loco.brass,
   },
-  { coat: P.blue, hat: 'cap', hatColor: P.brown, hair: '#3a2a20', buttons: P.white },
+  { coat: P.blue, hat: 'cap', hatColor: P.brown, hair: palette.hair.umber, buttons: P.white },
 ];
 
 export const PERSON_HEAD_Z = 0.4;
@@ -69,7 +76,7 @@ export function head(
   ];
   // глазки-точки
   for (const s of [-1, 1]) {
-    m.use(enamel('#1d1714', { rough: 0.05, grain: 0 }));
+    m.use(enamel(palette.face.eye, { rough: 0.05, grain: 0 }));
     m.group({ at: on(s * 0.36, 0.2, 0.95) }, () => m.ellipsoid(r * 0.13, r * 0.1, r * 0.17, 12));
     // румяные щёки
     m.use(paint(P.cheek, { rough: 0.5, coat: 0.3, grain: 0.1 }));
@@ -80,7 +87,7 @@ export function head(
     m.group({ at: on(0, 0.02, 1.0) }, () => m.ellipsoid(r * 0.13, r * 0.13, r * 0.12, 12));
   }
   if (smile) {
-    m.use(paint('#8a4436', { grain: 0 }));
+    m.use(paint(palette.face.mouth, { grain: 0 }));
     const pts: V3[] = [];
     for (let i = 0; i <= 8; i++) {
       const yaw = -0.34 + (i / 8) * 0.68;
@@ -175,7 +182,7 @@ export function hat(m: MeshBuilder, r: number, kind: Hat, color: string): void {
         r * 0.14,
         26,
       );
-      visor(m, r, '#26262b');
+      visor(m, r, palette.hats.visor);
     });
   } else if (kind === 'scarf') {
     // платок: купол до затылка и узелок под подбородком
@@ -272,7 +279,7 @@ export function pegBody(m: MeshBuilder, look: PersonLook, { base = true } = {}):
       0.02,
       28,
     );
-    m.use(enamel(mixCss(look.coat, '#ffffff', 0.45), { grain: 0.1 }));
+    m.use(enamel(mixCss(look.coat, palette.white, 0.45), { grain: 0.1 }));
     m.group({ at: [0, 0, 0.268] }, () => m.torus(0.062, 0.018, 24, 8));
     if (look.buttons) {
       m.use(look.buttons === palette.loco.brass ? brass(look.buttons) : enamel(look.buttons, { grain: 0 }));
@@ -292,17 +299,17 @@ export function personHead(m: MeshBuilder, look: PersonLook, r = 0.092): void {
   head(m, r, P.skin, { hair: look.hair });
   hat(m, r, look.hat, look.hatColor);
   if (look.extra === 'beard') {
-    m.use(paint(look.hair ?? '#999999', { grain: 1, rough: 0.6 }));
+    m.use(paint(look.hair ?? palette.hair.grey, { grain: 1, rough: 0.6 }));
     m.group({ at: [0, r * 0.56, -r * 0.62] }, () => m.ellipsoid(r * 0.62, r * 0.42, r * 0.6, 16));
   } else if (look.extra === 'moustache') {
-    m.use(paint(look.hair ?? '#4a3020', { grain: 0.8 }));
+    m.use(paint(look.hair ?? palette.hair.dark, { grain: 0.8 }));
     for (const s of [-1, 1]) {
       m.group({ at: [s * r * 0.26, r * 0.95, -r * 0.2], ry: s * 0.4 }, () =>
         m.ellipsoid(r * 0.28, r * 0.12, r * 0.11, 12),
       );
     }
   } else if (look.extra === 'braids') {
-    m.use(paint(look.hair ?? '#7a4e2c', { grain: 1 }));
+    m.use(paint(look.hair ?? palette.hair.chestnut, { grain: 1 }));
     for (const s of [-1, 1])
       for (let i = 0; i < 4; i++)
         m.group({ at: [s * r * (1.02 + i * 0.04), r * 0.1, -r * (0.2 + i * 0.34)] }, () =>
@@ -355,7 +362,9 @@ export function personMesh(index: number, pose: PersonPose): MeshBuilder {
       pose === 'jump' ? 0.5 : 0.34,
     );
     if (pose !== 'jump')
-      m.group({ at: [-0.135, 0.045, 0.004], rz: 0.25 }, () => suitcase(m, index % 2 ? P.brown : '#6f5a4c'));
+      m.group({ at: [-0.135, 0.045, 0.004], rz: 0.25 }, () =>
+        suitcase(m, index % 2 ? P.brown : palette.suitcase),
+      );
     m.group(
       {
         at: [0, 0.004, PERSON_HEAD_Z],
@@ -376,7 +385,7 @@ export function stationMasterMesh(pose: 'idle' | 'up' | 'whistle'): MeshBuilder 
     hat: 'none',
     hatColor: c.cap,
     buttons: palette.loco.brass,
-    hair: '#8d8a86',
+    hair: palette.hair.grey,
     extra: 'moustache',
   };
   const m = new MeshBuilder();
@@ -412,7 +421,7 @@ export function stationMasterMesh(pose: 'idle' | 'up' | 'whistle'): MeshBuilder 
   // жезл
   const hand: V3 = up ? [0.137, 0.075, 0.405] : [0.142, 0.075, 0.12];
   m.group({ at: hand, rx: up ? 0.05 : -0.9, ry: up ? 0.12 : 0.1 }, () => {
-    m.use(woodGrain('#caa06a', { grain: 0.4 })).cylinder(0.011, 0.2, 0.004, 10);
+    m.use(woodGrain(palette.plain.stick, { grain: 0.4 })).cylinder(0.011, 0.2, 0.004, 10);
     m.group({ at: [0, 0.012, 0.25], rx: -Math.PI / 2 }, () => {
       m.group({ at: [0, 0, -0.012] }, () =>
         m.use(enamel(c.wand, { grain: 0 })).cylinder(0.072, 0.024, 0.008, 26),
@@ -446,6 +455,6 @@ export function uniformCap(m: MeshBuilder, r: number, color: string): void {
     m.use(brass(palette.loco.brass));
     m.group({ at: [0, 0, r * 0.29] }, () => m.torus(r * 1.02, r * 0.05, 28, 8));
     m.group({ at: [0, r * 1.04, r * 0.4] }, () => m.ellipsoid(r * 0.15, r * 0.08, r * 0.15, 12));
-    visor(m, r, '#1d1f28');
+    visor(m, r, palette.hats.visor);
   });
 }

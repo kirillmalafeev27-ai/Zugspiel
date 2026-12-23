@@ -1,3 +1,4 @@
+import { balance } from '../../config/balance';
 import type { Skins } from '../Skins';
 
 /** Экран поверх живой сцены (план 11.5) */
@@ -71,7 +72,7 @@ export class ScreenHost {
     old.closed?.();
     old.root.classList.add('is-leaving');
     old.root.inert = true;
-    setTimeout(() => old.root.remove(), 220);
+    setTimeout(() => old.root.remove(), balance.ui.screenOutMs);
     this.onChange(null);
   }
 

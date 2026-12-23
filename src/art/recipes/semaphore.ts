@@ -40,7 +40,7 @@ export function semaphorePostMesh(): MeshBuilder {
   m.group({ at: [0, 0, 0.035] }, () => m.torus(0.082, 0.009, 24, 8));
   // щиток под огонь
   m.group({ at: [0, 0, SEMAPHORE.lamp[2]], rx: FACE_TILT }, () => {
-    m.use(enamel('#201f22', { rough: 0.3, grain: 0 })).cylinder(0.142, 0.03, 0.01, 30);
+    m.use(enamel(palette.lacquer.shield, { rough: 0.3, grain: 0 })).cylinder(0.142, 0.03, 0.01, 30);
     m.use(brass(palette.loco.brass));
     m.group({ at: [0, 0, 0.03] }, () => m.torus(0.13, 0.0095, 30, 8));
   });
@@ -82,14 +82,11 @@ export function semaphoreArmMesh(): MeshBuilder {
   return m;
 }
 
-/** Краска линзы: такая, чтобы после «проявки» на экране вышел ровно цвет огня из палитры */
-const LENS: Record<SignalColor, string> = { green: '#38a961', yellow: '#d79a3d', red: '#e0322d' };
-
 /** Огонь: выпуклая линза, светится сама. Центр — в начале координат. */
 export function semaphoreLampMesh(color: SignalColor): MeshBuilder {
   const m = new MeshBuilder();
   m.group({ rx: FACE_TILT }, () => {
-    m.use(glow(LENS[color])).ellipsoid(SEMAPHORE.lampR, SEMAPHORE.lampR, 0.05, 28);
+    m.use(glow(palette.lens[color])).ellipsoid(SEMAPHORE.lampR, SEMAPHORE.lampR, 0.05, 28);
   });
   return m;
 }

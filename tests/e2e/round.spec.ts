@@ -55,6 +55,14 @@ test('рельсы кончились: крушение, итоги и нова�
   });
   await expect(page.locator('.results')).toBeVisible({ timeout: 45_000 });
   await expect(page.locator('.results')).toContainText('Рельсы кончились');
+  // семафор убран целиком: огонь не висит в воздухе без столбика
+  const lit = await page.evaluate(() => {
+    const { hints } = window.__train.stage!.scene as unknown as {
+      hints: { semaphore: { parts: { visible: boolean }[] } };
+    };
+    return hints.semaphore.parts.filter((p) => p.visible).length;
+  });
+  expect(lit).toBe(0);
   await expect(page.getByRole('button', { name: 'Дальше' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Ещё раз' }).click();
   await page.waitForSelector('.intro');

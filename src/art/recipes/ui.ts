@@ -27,8 +27,7 @@ export const UI_PX = 64;
 
 const F = palette.frame;
 const BRASS = brass(palette.loco.brass);
-/** Берёза брусков-вариантов: светлее и холоднее бука рельсов */
-export const BIRCH = '#eddcbc';
+const BIRCH = palette.ui.birch;
 
 const plate = (
   m: MeshBuilder,
@@ -83,7 +82,7 @@ function screw(m: MeshBuilder, x: number, y: number, z: number, r: number, turn:
       ],
       { round: r * 0.16, seg: 22 },
     );
-    m.use(enamel('#6d4d1c', { grain: 0, rough: 0.6, coat: 0 }));
+    m.use(enamel(palette.metal.slot, { grain: 0, rough: 0.6, coat: 0 }));
     m.group({ at: [0, 0, r * 0.52] }, () => m.box(r * 1.5, r * 0.22, r * 0.2, r * 0.05, 1));
   });
 }
@@ -111,7 +110,7 @@ function corner(
     ];
     const turnedPts = pts.map(([px, py]): V2 => [px * sx, py * sy]);
     m.extrude({ outer: turnedPts }, 0.022, 0.007, { segs: 2 });
-    m.use(enamel('#6d4d1c', { grain: 0, rough: 0.6, coat: 0 }));
+    m.use(enamel(palette.metal.slot, { grain: 0, rough: 0.6, coat: 0 }));
     for (const [px, py] of [
       [a * 0.74, t * 0.5],
       [t * 0.5, a * 0.74],
@@ -216,7 +215,7 @@ function starShape(r: number, k = 0.48): V2[] {
 export function starMesh(on: boolean): MeshBuilder {
   const m = new MeshBuilder();
   const look = on ? BRASS : woodGrain(F.dark, { rough: 0.6, coat: 0.2, axis: 'x' });
-  m.use(on ? enamel(F.dark, { grain: 0.3 }) : woodGrain(mixCss(F.dark, '#000000', 0.25), { axis: 'x' }));
+  m.use(on ? enamel(F.dark, { grain: 0.3 }) : woodGrain(mixCss(F.dark, palette.black, 0.25), { axis: 'x' }));
   m.extrude({ outer: starShape(0.5, 0.52) }, 0.06, 0.02, { segs: 3 });
   m.group({ at: [0, 0, 0.05] }, () => {
     // грани сходятся к середине: звезда огранена, и латунь ловит свет
@@ -281,11 +280,11 @@ export function skinMesh(skin: Skin, w: number, h: number): MeshBuilder {
     }
     case 'sign': {
       plate(m, w, h, 0.13, 0.12, enamel(palette.station.sign, { axis: 'x', seed, grain: 0.35 }), 0.04);
-      rim(m, w - 0.13, h - 0.13, 0.09, 0.028, 0.012, enamel('#e9dcc0', { grain: 0.2 }), 0.004, 0.116);
+      rim(m, w - 0.13, h - 0.13, 0.09, 0.028, 0.012, enamel(palette.ivory.rim, { grain: 0.2 }), 0.004, 0.116);
       break;
     }
     case 'plaque': {
-      m.use(enamel('#f4e8cd', { axis: 'x', seed, grain: 0.4 })).extrude(
+      m.use(enamel(palette.ui.plaque, { axis: 'x', seed, grain: 0.4 })).extrude(
         { outer: ticket(w, h, 0.1) },
         0.09,
         0.022,
@@ -319,8 +318,8 @@ export function skinMesh(skin: Skin, w: number, h: number): MeshBuilder {
           : // крашеная морилкой дощечка: цвет смысла, а волокна и блик — деревянные
             woodGrain(
               skin === 'bar:good'
-                ? mixCss(palette.good, '#3a6b48', 0.52)
-                : mixCss(palette.bad, '#7a3428', 0.36),
+                ? mixCss(palette.good, palette.ui.goodStain, 0.52)
+                : mixCss(palette.bad, palette.ui.badStain, 0.36),
               { axis: 'x', seed, grain: 1.5, rough: 0.3 },
             );
       plate(m, w, h, 0.15, 0.19, look, 0.058);
@@ -330,7 +329,7 @@ export function skinMesh(skin: Skin, w: number, h: number): MeshBuilder {
       plate(m, w, h, 0.16, 0.05, woodGrain(F.dark, { axis: 'x', seed: 0.2 }), 0.02);
       rim(m, w, h, 0.16, h * 0.085, 0.2, woodGrain(F.wood, { axis: 'x', seed: 0.5 }), 0.034);
       for (const [i, s] of traySlots(w, h).entries()) {
-        const look = paint(mixCss(palette.felt.dark, '#0e1c0d', i ? 0.45 : 0.22), {
+        const look = paint(mixCss(palette.felt.dark, palette.deep.slot, i ? 0.45 : 0.22), {
           rough: 0.95,
           coat: 0,
           grain: 0.4,
@@ -341,7 +340,7 @@ export function skinMesh(skin: Skin, w: number, h: number): MeshBuilder {
     }
     case 'pegs': {
       plate(m, w, h, 0.14, 0.1, enamel(palette.cars.blue, { axis: 'x', seed }), 0.034);
-      rim(m, w - 0.1, h - 0.1, 0.1, 0.024, 0.01, enamel('#e9dcc0', { grain: 0.2 }), 0.003, 0.097);
+      rim(m, w - 0.1, h - 0.1, 0.1, 0.024, 0.01, enamel(palette.ivory.rim, { grain: 0.2 }), 0.003, 0.097);
       break;
     }
     case 'clock': {
@@ -387,7 +386,17 @@ export function skinMesh(skin: Skin, w: number, h: number): MeshBuilder {
       plate(m, w, h, r, 0.08, woodGrain(F.dark, { axis: 'x', seed: 0.4 }), 0.03);
       plate(m, w - 0.09, h - 0.09, r - 0.03, 0.2, look, 0.075, 0.05);
       if (skin !== 'button:birch')
-        rim(m, w - 0.26, h - 0.26, r - 0.08, 0.022, 0.008, enamel('#f3e6c8', { grain: 0.2 }), 0.002, 0.247);
+        rim(
+          m,
+          w - 0.26,
+          h - 0.26,
+          r - 0.08,
+          0.022,
+          0.008,
+          enamel(palette.ivory.line, { grain: 0.2 }),
+          0.002,
+          0.247,
+        );
       break;
     }
     case 'round':
@@ -429,7 +438,7 @@ export function skinMesh(skin: Skin, w: number, h: number): MeshBuilder {
       break;
     }
     case 'card': {
-      plate(m, w, h, 0.22, 0.1, enamel('#efe0c2', { axis: 'x', seed, grain: 0.7, rough: 0.3 }), 0.03);
+      plate(m, w, h, 0.22, 0.1, enamel(palette.ui.card, { axis: 'x', seed, grain: 0.7, rough: 0.3 }), 0.03);
       rim(m, w, h, 0.22, 0.17, 0.19, woodGrain(F.wood, { axis: 'x', seed: seed + 0.2 }), 0.05, 0.02);
       const a = Math.min(0.42, w * 0.2);
       for (const sx of [-1, 1])
@@ -442,7 +451,15 @@ export function skinMesh(skin: Skin, w: number, h: number): MeshBuilder {
       break;
     }
     case 'bubble': {
-      plate(m, w, h, 0.24, 0.1, enamel('#f4e8d0', { axis: 'x', seed, grain: 0.5, rough: 0.28 }), 0.04);
+      plate(
+        m,
+        w,
+        h,
+        0.24,
+        0.1,
+        enamel(palette.ui.bubble, { axis: 'x', seed, grain: 0.5, rough: 0.28 }),
+        0.04,
+      );
       rim(
         m,
         w - 0.12,
@@ -505,7 +522,7 @@ export function crateBoxMesh(): MeshBuilder {
         m.ellipsoid(0.014, 0.008, 0.014, 10),
       );
   // внутри — стружка
-  m.use(woodGrain('#e9d7b4', { grain: 0.6 }));
+  m.use(woodGrain(palette.plain.shavings, { grain: 0.6 }));
   for (let i = 0; i < 16; i++) {
     const a = i * 2.4;
     m.group(
@@ -533,7 +550,9 @@ export function levelCubeMesh(label: string, color: string, stars: number, open:
     open ? paint(BIRCH, { grain: 0.5 }) : woodGrain(mixCss(F.wood, F.dark, 0.3), { axis: 'x', grain: 0.8 }),
   );
   m.group({ at: [0, 0, top - 0.02] }, () => m.box(s * 0.74, s * 0.74, 0.034, 0.05, 3));
-  m.use(open ? enamel(color, { rough: 0.15 }) : woodGrain(mixCss(F.dark, '#000000', 0.15), { axis: 'x' }));
+  m.use(
+    open ? enamel(color, { rough: 0.15 }) : woodGrain(mixCss(F.dark, palette.black, 0.15), { axis: 'x' }),
+  );
   if (label === '∞') {
     // бесконечный путь — гладкая петля, как рельсы из кольца поворотов
     const loop = Array.from({ length: 65 }, (_, i): V3 => {
@@ -558,8 +577,8 @@ export function levelCubeMesh(label: string, color: string, stars: number, open:
         on
           ? BRASS
           : open
-            ? enamel(mixCss(color, '#101010', 0.45), { grain: 0.2, coat: 0.3, rough: 0.5 })
-            : woodGrain(mixCss(F.dark, '#000000', 0.35)),
+            ? enamel(mixCss(color, palette.deep.carved, 0.45), { grain: 0.2, coat: 0.3, rough: 0.5 })
+            : woodGrain(mixCss(F.dark, palette.black, 0.35)),
       );
       m.extrude({ outer: starShape(0.46, 0.5) }, on ? 0.12 : 0.05, on ? 0.05 : 0.02, { segs: 3 });
     });
@@ -580,7 +599,7 @@ export function lockMesh(): MeshBuilder {
     0.028,
     12,
   );
-  m.use(enamel('#3a2a14', { grain: 0, coat: 0.2 }));
+  m.use(enamel(palette.lacquer.keyhole, { grain: 0, coat: 0.2 }));
   m.group({ at: [0, 0.071, 0.15], rx: -Math.PI / 2 }, () => m.cylinder(0.036, 0.006, 0.002, 18));
   m.group({ at: [0, 0.072, 0.105] }, () => m.box(0.026, 0.008, 0.06, 0.003, 1));
   return m;

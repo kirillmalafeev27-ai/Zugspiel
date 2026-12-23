@@ -74,25 +74,89 @@ export const balance = {
   /** Модель ответа для симуляции и порогов семафора (план 14.2) */
   sim: { sigma: 0.5, wrongSec: 1, swapSec: 0.3, carefulDetour: 2, greedyDetour: 6 },
 
-  /** Анимации. Ни одна не блокирует ввод и не задерживает паровоз (план 0.5, 9.1) */
+  /**
+   * Длительности и задержки анимаций. Ни одна не блокирует ввод и не задерживает паровоз
+   * (план 0.5, 9.1). Форма движения — размах, кривая — живёт рядом с рисунком.
+   */
   anim: {
+    // рельсы
     layMs: 340,
     layDropCells: 1.15,
+    /** «меньше движения»: кусок не падает, а проявляется */
+    layCalmMs: 120,
+    crateFlyMs: 380,
+    denyMs: 260,
+
+    // подсказки
+    ghostAlpha: 0.55,
+    ghostInMs: 160,
     ghostTurnMs: 120,
+    routeInMs: 160,
+    routeStepMs: 35,
+    routeOutMs: 180,
+    fadeTall: 0.45,
+    fadeTallMs: 180,
+
+    // семафор
+    signalInMs: 220,
     signalArmMs: 150,
     signalHopMs: 200,
-    crateFlyMs: 380,
-    wordMs: 900,
-    introMs: 2500,
-    finaleMs: 2000,
-    maxWords: 3,
-    chuffWordEveryMs: 8000,
-    fadeTall: 0.45,
-    ghostAlpha: 0.55,
+    signalLeaveAfterMs: 650,
+    signalLeaveMs: 380,
+
+    // человечки
+    figureHopMs: 300,
+    figureStepMs: 55,
+    boardMs: 1300,
+    boardStepMs: 170,
+    pegHopMs: 320,
+    masterHopMs: 260,
+    masterLeaveAfterMs: 1500,
+    masterLeaveMs: 900,
+    moodFastMs: 2200,
+    moodGreetMs: 2600,
+
+    // паровоз
+    gateMs: 700,
     /** «чухов» на клетку: темп растёт вместе со скоростью паровоза */
     chugsPerCell: 16,
-    gateMs: 700,
-    boardMs: 1300,
+
+    // слова-звуки
+    wordMs: 900,
+    maxWords: 3,
+    chuffWordEveryMs: 8000,
+    /** «TSCHU-TSCHU» молчит, если недавно звучало другое слово */
+    chuffWordQuietMs: 2600,
+
+    // камера
+    introMs: 2500,
+    introSkipMs: 220,
+
+    // прибытие и крушение: вместе — не дольше двух секунд (план 2.5.4)
+    finaleMs: 2000,
+    /** тап пропускает финал, но не тот же самый, что положил последний кусок */
+    finaleGuardMs: 250,
+    arriveMs: 1700,
+    confettiAfterMs: 420,
+    bellAfterMs: 500,
+    boomAfterMs: 820,
+    ojeAfterMs: 1250,
+    /** когда мир позирует для снимка на память */
+    photoWonMs: 1250,
+    photoLostMs: 1150,
+  },
+
+  /** Подсказки машиниста (план 11.5.7): сначала пусть долетит камера и отзвучат слова */
+  lesson: { firstAfterMs: 500, nextAfterMs: 620, waitForWordsMs: 3000 },
+
+  /** Экраны и смена сцен; остальные анимации интерфейса — в wood.css */
+  ui: {
+    screenOutMs: 220,
+    steamInMs: 460,
+    steamOutMs: 720,
+    /** сколько ждать, пока размер окна перестанет меняться; поворот виден сразу */
+    settleMs: 180,
+    settleTurnMs: 60,
   },
 
   /** Поле на экране */

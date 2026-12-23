@@ -54,7 +54,7 @@ export function signBoard(m: MeshBuilder, text: string, w: number, h: number): v
     m.group({ at: [0, 0, 0.022] }, () => m.use(enamel(S.sign, { axis: 'x' })).box(w, h, 0.02, 0.008));
     const { list, width } = glyphs(text, { spacing: 0.09 });
     const k = Math.min((w - 0.08) / width, h * 0.62);
-    m.use(enamel('#fdf6e6', { grain: 0.05 }));
+    m.use(enamel(palette.ivory.letter, { grain: 0.05 }));
     for (const g of list)
       m.group({ at: [g.x * k, 0, 0.04], scale: [k, k, 1] }, () => {
         for (const shape of g.shapes) m.extrude(shape, 0.016, 0.004, { segs: 2 });
@@ -178,7 +178,7 @@ function deck(m: MeshBuilder, axis: 0 | 1): void {
   const n = 7;
   for (let i = 0; i < n; i++) {
     m.use(
-      enamel(mixCss(DECK_COLOR, i % 2 ? '#ffffff' : '#1c2a3c', 0.07), {
+      enamel(mixCss(DECK_COLOR, i % 2 ? palette.white : palette.deep.deck, 0.07), {
         axis: axis === 0 ? 'x' : 'y',
         seed: (0.11 + i * 0.29) % 1,
         grain: 0.9,

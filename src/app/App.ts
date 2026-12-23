@@ -317,7 +317,10 @@ export class App {
     // поворот — это другой мир: его показываем уже собранным, а пока поле стоит как стояло
     if (!turned) this.stage.setSize(this.measure(), this.low);
     clearTimeout(this.resizeTimer);
-    this.resizeTimer = setTimeout(() => void this.settle(turned), turned ? 60 : 180);
+    this.resizeTimer = setTimeout(
+      () => void this.settle(turned),
+      turned ? balance.ui.settleTurnMs : balance.ui.settleMs,
+    );
   }
 
   /** Размер устоялся: допечь и переодеть, что нужно. Раунд при этом стоит. */
@@ -325,7 +328,7 @@ export class App {
     const { stage, skins, round } = this;
     if (!stage || !skins || this.dead) return;
     if (this.busy) {
-      this.resizeTimer = setTimeout(() => void this.settle(turned), 120);
+      this.resizeTimer = setTimeout(() => void this.settle(turned), balance.ui.settleMs);
       return;
     }
     this.busy = true;
@@ -553,7 +556,7 @@ export class App {
     round.start();
     stage.scene.los();
     void this.ask();
-    this.lessonAt = performance.now() + 500;
+    this.lessonAt = performance.now() + balance.lesson.firstAfterMs;
     // ушёл, пока ворота открывались, — раунд не начнётся без игрока
     if (document.hidden || this.away) this.pause();
   }
@@ -645,7 +648,7 @@ export class App {
           break;
         case 'QUEUE':
         case 'SIGNAL':
-          this.lessonAt = Math.min(this.lessonAt, performance.now() + 620);
+          this.lessonAt = Math.min(this.lessonAt, performance.now() + balance.lesson.nextAfterMs);
           break;
         case 'ARRIVED':
         case 'CRASH':
@@ -708,7 +711,7 @@ export class App {
     // подсказка останавливает мир: пусть камера долетит, а слово-звук отзвучит
     const waited = performance.now() - this.lessonAt;
     const scene = this.stage!.scene;
-    if (waited >= 0 && !scene.flying && (!scene.talking || waited > 3000)) {
+    if (waited >= 0 && !scene.flying && (!scene.talking || waited > balance.lesson.waitForWordsMs)) {
       this.lessonAt = Infinity;
       this.checkLesson();
     }
@@ -891,9 +894,10 @@ export class App {
       ...(cause ? { cause } : {}),
     });
 
+    const { photoWonMs, photoLostMs, finaleMs, finaleGuardMs } = balance.anim;
     let shot: Promise<HTMLImageElement | null> | null = null;
     const shoot = (): void => void (shot ??= stage.scene.snapshot(PHOTO_ASPECT));
-    this.later(won ? 1250 : 1150, shoot);
+    this.later(won ? photoWonMs : photoLostMs, shoot);
     const end = (): void => {
       if (this.mode !== 'finale' || this.round !== round) return;
       this.finaleEnd = null;
@@ -903,9 +907,8 @@ export class App {
           this.results(state, stars, groups, timeMs, outcome, image);
       });
     };
-    this.later(balance.anim.finaleMs, end);
-    // тап пропускает финал, но не тот же самый тап, что положил последний кусок
-    this.later(250, () => (this.finaleEnd = end));
+    this.later(finaleMs, end);
+    this.later(finaleGuardMs, () => (this.finaleEnd = end));
   }
 
   private results(

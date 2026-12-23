@@ -18,6 +18,20 @@ export default ts.config(
     },
   },
   {
+    // правило плана 0.4: цвета — только в палитре (белое — маска, а не цвет)
+    files: ['src/**/*.ts'],
+    ignores: ['src/config/palette.ts', 'src/app/debug.ts', 'src/app/board.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'Literal[value=/^(#(?!fff$|ffffff$)[0-9a-f]{3,8}$|rgba?[(]|hsla?[(])/i]',
+          message: 'Цвета живут в src/config/palette.ts',
+        },
+      ],
+    },
+  },
+  {
     // правило плана 0.3: логика — чистый TypeScript, без движка и без DOM
     files: ['src/core/**/*.ts'],
     rules: {

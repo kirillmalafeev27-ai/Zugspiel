@@ -501,7 +501,7 @@ export class GameScene extends Phaser.Scene {
     this.anim.cancel('intro');
     const from = this.focus.k;
     if (from > 0)
-      this.anim.run(220, (u) => {
+      this.anim.run(balance.anim.introSkipMs, (u) => {
         this.focus.k = from * (1 - u);
         this.place();
       });
@@ -533,7 +533,7 @@ export class GameScene extends Phaser.Scene {
   private head(state: GameState): number {
     const { train } = state;
     if (this.finale) {
-      const u = Math.min(1, this.finale.t / 1.7);
+      const u = Math.min(1, (this.finale.t * 1000) / balance.anim.arriveMs);
       return this.finale.from + (this.path.length - this.finale.from) * ease.out(u);
     }
     const i = train.trail.length - 1;
@@ -591,7 +591,9 @@ export class GameScene extends Phaser.Scene {
       const { state } = round;
       if (this.finale) this.finale.t += dt;
       s = this.head(state);
-      moving = state.train.status === 'moving' || (this.finale !== null && this.finale.t < 1.5);
+      moving =
+        state.train.status === 'moving' ||
+        (this.finale !== null && this.finale.t * 1100 < balance.anim.arriveMs);
       speed =
         speedRatio(state.config, state.time - state.train.departAt) * (round.fast && round.closed ? 2 : 1);
       const left = (state.train.departAt - state.time) / state.config.departA;

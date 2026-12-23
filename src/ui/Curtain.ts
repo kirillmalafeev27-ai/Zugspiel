@@ -1,5 +1,6 @@
 import { TOP_CAMERA, type Tile, type ToyEngine } from '../shared/toy3d/engine';
 import { MeshBuilder, cottonPuff, mulberry32 } from '../shared/woodKit';
+import { balance } from '../config/balance';
 import { palette } from '../config/palette';
 import { el } from './dom';
 
@@ -14,8 +15,6 @@ interface Puff {
   wait: number;
 }
 
-const COVER_MS = 460;
-const CLEAR_MS = 720;
 const smooth = (x: number): number => {
   const t = Math.min(1, Math.max(0, x));
   return t * t * (3 - 2 * t);
@@ -140,7 +139,7 @@ export class Curtain {
     this.closed = true;
     this.root.hidden = false;
     this.root.classList.remove('is-solid', 'is-long', 'is-leaving');
-    this.noteTimer = setTimeout(() => this.root.classList.add('is-long'), COVER_MS + 500);
+    this.noteTimer = setTimeout(() => this.root.classList.add('is-long'), balance.ui.steamInMs + 500);
     if (this.calm || !this.art.length) {
       this.root.classList.add('is-plain');
       void this.root.offsetWidth;
@@ -150,7 +149,7 @@ export class Curtain {
     }
     this.root.classList.remove('is-plain');
     this.seed();
-    await this.run(COVER_MS, false);
+    await this.run(balance.ui.steamInMs, false);
     this.root.classList.add('is-solid');
     await new Promise((r) => setTimeout(r, 60));
   }
@@ -164,7 +163,7 @@ export class Curtain {
     // пар ещё тает, а играть уже можно
     this.root.classList.add('is-leaving');
     if (this.root.classList.contains('is-plain')) await new Promise((r) => setTimeout(r, 200));
-    else await this.run(CLEAR_MS, true);
+    else await this.run(balance.ui.steamOutMs, true);
     if (!this.closed) this.root.hidden = true;
   }
 

@@ -153,7 +153,7 @@ function duck(m: MeshBuilder): void {
   m.group({ at: [0.107, 0, 0.205] }, () => m.ellipsoid(0.062, 0.056, 0.06, 22));
   m.use(enamel(mixCss(W.brown, W.white, 0.35), { rough: 0.2, grain: 0 }));
   m.group({ at: [0.17, 0, 0.196] }, () => m.ellipsoid(0.034, 0.027, 0.012, 14));
-  m.use(enamel('#1d1714', { rough: 0.05, grain: 0 }));
+  m.use(enamel(palette.face.eye, { rough: 0.05, grain: 0 }));
   for (const s of [-1, 1])
     m.group({ at: [0.137, s * 0.043, 0.222] }, () => m.ellipsoid(0.0095, 0.0085, 0.011, 10));
 }
