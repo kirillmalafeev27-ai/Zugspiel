@@ -70,16 +70,6 @@ export const glow = (color: string): Material =>
 
 // ─────────────────────────── формы ───────────────────────────
 
-/** Неровная замкнутая форма: точки по эллипсу с разбросом радиуса, сглаживание Чайкина */
-export function blob(rng: Rng, w: number, h: number, { points = 10, wobble = 0.12, passes = 3 } = {}): V2[] {
-  const pts: V2[] = Array.from({ length: points }, (_, i) => {
-    const a = (i / points) * Math.PI * 2;
-    const k = 1 + (rng() - 0.5) * 2 * wobble;
-    return [(Math.cos(a) * w * k) / 2, (Math.sin(a) * h * k) / 2];
-  });
-  return chaikin(pts, passes);
-}
-
 /** Сглаживание Чайкина: каждый угол срезается дважды за проход */
 export function chaikin(points: readonly V2[], passes: number): V2[] {
   let p = [...points];
@@ -251,9 +241,6 @@ export function cottonPuff(m: MeshBuilder, rng: Rng, r: number, color = '#ffffff
     });
   }
 }
-
-/** Мягкие тени пекутся вместе с предметом: сколько света он отнимает у стола (см. BakeItem.shadow) */
-export const softShadow = { shadow: true } as const;
 
 /** Слово из деревянных брусков: у каждой буквы свой наклон, цвет и рисунок кисти */
 export function woodLetters(

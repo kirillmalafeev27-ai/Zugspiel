@@ -99,7 +99,6 @@ const ACT: Record<Mood, Acting> = {
 /** Расстояние от носа паровоза до середины каждой единицы, в клетках */
 const LOCO_AT = 0.5;
 const CAR_AT = [1.37, 2.09] as const;
-export const TRAIN_LENGTH = CAR_AT[1] + CAR.front;
 
 interface Box {
   w: number;

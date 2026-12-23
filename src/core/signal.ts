@@ -26,5 +26,3 @@ export function signalOf(state: GameState): { color: SignalColor | null; r: numb
   const r = left > 0 ? 1 / state.accuracy / left : Infinity;
   return { color: colorOf(r), r, left };
 }
-
-export const signalColor = (state: GameState): SignalColor | null => signalOf(state).color;

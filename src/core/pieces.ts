@@ -15,7 +15,6 @@ export const turn = (d: Dir, quarters: number): Dir => ((((d + quarters) % 4) + 
 export const axisOf = (d: Dir): 0 | 1 => (d % 2) as 0 | 1;
 
 export type PieceKind = 'straight' | 'curve' | 'cross';
-export const PIECE_KINDS: readonly PieceKind[] = ['straight', 'curve', 'cross'];
 
 /**
  * Кусок рельсов. `rot`:

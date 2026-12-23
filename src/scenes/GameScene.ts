@@ -187,10 +187,10 @@ export class GameScene extends Phaser.Scene {
     this.focus.k = 0;
   }
 
-  private build(level: Level, props: boolean): void {
+  private build(level: Level): void {
     const { calm, low } = this.look;
     this.layers = createLayers(this);
-    this.world = new WorldView(this, this.art, this.layers, this.anim, level, this.o, { props });
+    this.world = new WorldView(this, this.art, this.layers, this.anim, level, this.o, this.table);
     this.track = new TrackView(this, this.art, this.layers, this.anim, this.o);
     this.hints = new HintsView(this, this.art, this.layers, this.anim, this.o);
     this.particles = new Particles(this, this.art, this.layers.effects, mulberry32(level.seed ^ 77));
@@ -253,7 +253,7 @@ export class GameScene extends Phaser.Scene {
 
   showMenu(): void {
     this.tearDown();
-    this.build(menuLevel, true);
+    this.build(menuLevel);
     menuPieces.forEach((piece, cell) =>
       this.track.sync(Object.assign([], { [cell]: { ...piece, passed: 0, serial: cell } })),
     );
@@ -275,7 +275,7 @@ export class GameScene extends Phaser.Scene {
   showRound(round: Round): void {
     this.tearDown();
     this.round = round;
-    this.build(round.level, true);
+    this.build(round.level);
     const { state } = round;
     for (const t of state.train.trail) this.path.push(this.o.dir(t.from), this.o.dir(t.to));
     this.track.sync(state.pieces);
@@ -427,28 +427,37 @@ export class GameScene extends Phaser.Scene {
     const height = width / aspect;
     const x = Math.min(w - width, Math.max(0, at.x - width / 2));
     const y = Math.min(h - height, Math.max(0, at.y - height * 0.56));
-    // слова-звуки в альбом не попадают: на один кадр прячутся
     const { words } = this.layers;
-    words.setVisible(false);
     return new Promise((done) => {
-      const resolve = (image: HTMLImageElement | null): void => {
+      const late = setTimeout(() => done(null), 600);
+      this.game.events.once(Phaser.Core.Events.POST_RENDER, () => {
+        this.renderer.snapshotArea(
+          Math.round(x * dpr),
+          Math.round(y * dpr),
+          Math.round(width * dpr),
+          Math.round(height * dpr),
+          (image) => {
+            clearTimeout(late);
+            done(image instanceof HTMLImageElement ? image : null);
+          },
+          'image/jpeg',
+          0.92,
+        );
+        // слова-звуки в альбом не попадают; игрок этого прохода не увидит: поверх тут же ложится обычный кадр
+        words.setVisible(false);
+        this.redraw();
         words.setVisible(true);
-        done(image);
-      };
-      const late = setTimeout(() => resolve(null), 600);
-      this.renderer.snapshotArea(
-        Math.round(x * dpr),
-        Math.round(y * dpr),
-        Math.round(width * dpr),
-        Math.round(height * dpr),
-        (image) => {
-          clearTimeout(late);
-          resolve(image instanceof HTMLImageElement ? image : null);
-        },
-        'image/jpeg',
-        0.92,
-      );
+        this.redraw();
+      });
     });
+  }
+
+  /** Нарисовать сцену ещё раз в том же кадре */
+  private redraw(): void {
+    const { renderer } = this;
+    renderer.preRender();
+    this.game.scene.render(renderer);
+    renderer.postRender();
   }
 
   // ─────────────────────────── раунд ───────────────────────────

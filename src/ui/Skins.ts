@@ -3,6 +3,8 @@ import { TOP_CAMERA, type BakeItem, type Tile, type ToyEngine } from '../shared/
 
 /** Свет для досок интерфейса: чуть тише, чем на столе, — текст на них важнее блеска */
 const EXPOSURE = 0.86;
+/** Сколько досок помнить: каждый новый размер окна — новые доски, и без предела они копились бы вечно */
+const KEEP = 90;
 
 interface Baked {
   body: Tile;
@@ -69,7 +71,14 @@ export class Skins {
       for (const key of bake.keys())
         this.cache.set(key, { body: tiles.get(key)!, shade: tiles.get(`${key}:shadow`) });
     }
-    for (const { el, skin, key } of todo) this.wear(el, skin, key, this.cache.get(key)!, dpr);
+    for (const { el, skin, key } of todo) {
+      const baked = this.cache.get(key)!;
+      this.wear(el, skin, key, baked, dpr);
+      // только что надетая — в конец очереди на выброс
+      this.cache.delete(key);
+      this.cache.set(key, baked);
+    }
+    for (const key of [...this.cache.keys()].slice(0, -KEEP)) this.cache.delete(key);
   }
 
   private wear(el: HTMLElement, skin: Skin, key: string, baked: Baked, dpr: number): void {
@@ -86,11 +95,6 @@ export class Skins {
     else el.prepend(...shown);
     el.dataset[flag(skin)] = key;
     el.classList.add('has-skin');
-  }
-
-  /** Размер экрана или плотность сменились: старые доски больше не нужны */
-  forget(): void {
-    this.cache.clear();
   }
 }
 

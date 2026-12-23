@@ -83,10 +83,6 @@ export class ArtFactory {
     return image;
   }
 
-  scaleOf(key: string): number {
-    return UNIT / this.entry(key).tile.ppu;
-  }
-
   /** Картинка для DOM: отдельная канва с одним предметом */
   picture(key: string, { shadow = false } = {}): HTMLCanvasElement {
     const { tile } = this.entry(key);

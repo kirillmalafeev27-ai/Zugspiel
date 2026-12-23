@@ -64,10 +64,11 @@ export class WorldView {
     private readonly anim: Animator,
     readonly level: Level,
     readonly o: Orientation,
-    { props = true } = {},
+    /** какой кусок стола виден, в клетках: путь к депо приходит из-за его края */
+    table: { x: number; y: number; h: number } | null,
   ) {
     const rng = mulberry32(level.seed ^ 0x2f6b);
-    this.ground(props);
+    this.ground(table);
     level.terrain.forEach((t, cell) => {
       const { x, y } = o.at(cell);
       if (t === 'tree')
@@ -99,19 +100,19 @@ export class WorldView {
     return image;
   }
 
-  private ground(props: boolean): void {
+  private ground(table: { x: number; y: number; h: number } | null): void {
     const { o, art } = this;
     if (art.has(keys.table)) this.layers.table.add(art.image(this.scene, keys.table, 0, 0));
     this.flat(this.layers.felt, keys.mat, 0, 0);
     this.flat(this.layers.felt, keys.matSide, 0, 0);
     // путь, по которому поезд приехал с края стола
     const depot = o.at(this.level.depot);
-    for (let i = 1; i <= 4; i++) {
+    const far = !table ? 4 : o.landscape ? depot.x - table.x : table.y + table.h - depot.y;
+    for (let i = 1; i <= Math.ceil(far + 0.5); i++) {
       const x = o.landscape ? depot.x - i : depot.x;
       const y = o.landscape ? depot.y : depot.y + i;
       this.flat(this.layers.felt, keys.track({ kind: 'straight', rot: o.landscape ? 1 : 0 }, i), x, y);
     }
-    if (!props) return;
     // мастерская: краски, катушка и кубики — только там, где есть место на столе
     const right = o.cols - 0.5 + FRAME_W;
     const spots: [number, number, number][] = [

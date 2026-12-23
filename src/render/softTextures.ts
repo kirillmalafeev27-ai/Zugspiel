@@ -119,11 +119,12 @@ const DRAW: Record<keyof typeof soft, { w: number; h: number; draw: Draw }> = {
     draw: (g, w) => {
       // свет вечернего окна лежит на столе косо и мягко: переплёт едва угадывается
       g.shadowColor = 'rgba(150,186,255,0.8)';
-      g.shadowBlur = 30;
+      g.shadowBlur = 24;
       g.shadowOffsetX = w * 2;
       g.fillStyle = '#fff';
-      g.setTransform(1, 0.16, -0.42, 1, 56, -14);
-      for (const x of [56, 128]) for (const y of [48, 128]) g.fillRect(x - w * 2, y, 58, 66);
+      // сдвиг за край — в самом преобразовании: наклон не должен утащить окно вверх
+      g.setTransform(0.84, 0.13, -0.35, 0.84, 64 - w * 2, 10);
+      for (const x of [56, 128]) for (const y of [48, 128]) g.fillRect(x, y, 58, 66);
     },
   },
   glint: {
