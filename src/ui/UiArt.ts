@@ -89,15 +89,15 @@ export class UiArt {
   }
 
   /** Канва с предметом. Начало координат модели — в dataset.ox / dataset.oy (CSS px). */
-  picture(key: string, scale = 1): HTMLCanvasElement {
+  picture(key: string, scale = 1, shaded = true): HTMLCanvasElement {
     const t = this.tiles.get(key);
     if (!t) return document.createElement('canvas');
-    return pictureOf(t.body, t.shade, this.dpr(), t.css * scale);
+    return pictureOf(t.body, shaded ? t.shade : undefined, this.dpr(), t.css * scale);
   }
 
   /** Картинка, у которой точка (0, 0) модели стоит в (x, y) родителя */
-  placed(key: string, x: number, y: number, scale = 1): HTMLCanvasElement {
-    const c = this.picture(key, scale);
+  placed(key: string, x: number, y: number, scale = 1, shaded = true): HTMLCanvasElement {
+    const c = this.picture(key, scale, shaded);
     c.style.left = `${x - Number(c.dataset.ox ?? 0)}px`;
     c.style.top = `${y - Number(c.dataset.oy ?? 0)}px`;
     return c;

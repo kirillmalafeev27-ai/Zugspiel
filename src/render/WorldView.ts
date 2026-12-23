@@ -5,15 +5,16 @@ import { DEPOT_CLOCK, GATE_FRAMES } from '../art/recipes/depot';
 import { FRAME_W } from '../art/recipes/mat';
 import { standSpots } from '../art/recipes/platform';
 import { STATION_CLOCK } from '../art/recipes/station';
+import { RAIL } from '../art/recipes/track';
 import { TREE_SIZES } from '../art/recipes/tree';
 import { balance } from '../config/balance';
 import type { Cell, Level } from '../core/board';
-import type { Piece } from '../core/pieces';
+import { sidesOf, type Piece } from '../core/pieces';
 import { mulberry32 } from '../core/rng';
 import { ease, type Animator } from './anim';
 import type { Layers } from './layers';
 import type { Orientation } from './orientation';
-import { wx, wy } from './space';
+import { GROUND_Y, HEIGHT_Y, wx, wy } from './space';
 
 type Image = Phaser.GameObjects.Image;
 
@@ -52,6 +53,8 @@ export class WorldView {
   private gateShade!: Image;
   private depotHand!: Image;
   private stationHand!: Image;
+  /** рельсы вокзала, когда путь идёт от зрителя вглубь: только у них виден ближний торец */
+  private stationRails: { image: Image; key: string } | null = null;
   private master!: { image: Image; shade: Image; x: number; y: number; pose: string; here: boolean };
   private readonly ducks: { image: Image; shade: Image; x: number; y: number; phase: number }[] = [];
   private clock = 0;
@@ -108,11 +111,14 @@ export class WorldView {
     // путь, по которому поезд приехал с края стола
     const depot = o.at(this.level.depot);
     const far = !table ? 4 : o.landscape ? depot.x - table.x : table.y + table.h - depot.y;
-    for (let i = 1; i <= Math.ceil(far + 0.5); i++) {
-      const x = o.landscape ? depot.x - i : depot.x;
-      const y = o.landscape ? depot.y : depot.y + i;
-      this.flat(this.layers.felt, keys.track({ kind: 'straight', rot: o.landscape ? 1 : 0 }, i), x, y);
-    }
+    const planks = Array.from({ length: Math.ceil(far + 0.5) }, (_, k) => ({
+      key: keys.track({ kind: 'straight', rot: o.landscape ? 1 : 0 }, k + 1),
+      x: o.landscape ? depot.x - k - 1 : depot.x,
+      y: o.landscape ? depot.y : depot.y + k + 1,
+    }));
+    // сначала все тени, потом все доски: иначе каждая доска затеняет соседнюю
+    for (const p of planks) this.layers.felt.add(art.image(this.scene, `${p.key}:shadow`, wx(p.x), wy(p.y)));
+    for (const p of planks) this.layers.felt.add(art.image(this.scene, p.key, wx(p.x), wy(p.y)));
     // мастерская: краски, катушка и кубики — только там, где есть место на столе
     const right = o.cols - 0.5 + FRAME_W;
     const spots: [number, number, number][] = [
@@ -153,6 +159,7 @@ export class WorldView {
     // рельсы вокзала — над перроном, но под поездом
     const rails = this.art.image(this.scene, track, wx(x), wy(y, 0.02)).setDepth(y - 0.455);
     this.layers.objects.add(rails);
+    if (s.axis === 0) this.stationRails = { image: rails, key: track };
     this.stand(keys.station('front'), x, y, y + 0.46);
     const hand = STATION_CLOCK[s.axis];
     this.stationHand = this.art.image(
@@ -261,6 +268,22 @@ export class WorldView {
 
   get masterAt(): { x: number; y: number } {
     return this.master;
+  }
+
+  /**
+   * Рельсы вокзала рисуются выше уложенных, и их торец лёг бы полосой поперёк стыка:
+   * когда ближний кусок подошёл вплотную, торец прячется
+   */
+  join(cell: Cell, piece: Piece | null): void {
+    const rails = this.stationRails;
+    if (!rails) return;
+    const at = this.o.at(cell);
+    const station = this.o.at(this.level.station.cell);
+    if (at.x !== station.x || at.y !== station.y + 1) return;
+    const joined = piece !== null && sidesOf(this.o.piece(piece)).includes(0);
+    // ниже верхней кромки остаётся волосок торца — такой же шов, как у остальных кусков
+    const edge = 0.5 * GROUND_Y - (RAIL.top - 0.02) * HEIGHT_Y + 0.011;
+    this.art.trim(rails.image, rails.key, joined ? edge : null);
   }
 
   /** Человечки уступают место рельсам: отпрыгивают на свободный край настила */

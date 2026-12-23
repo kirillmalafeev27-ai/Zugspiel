@@ -254,9 +254,10 @@ export class GameScene extends Phaser.Scene {
   showMenu(): void {
     this.tearDown();
     this.build(menuLevel);
-    menuPieces.forEach((piece, cell) =>
-      this.track.sync(Object.assign([], { [cell]: { ...piece, passed: 0, serial: cell } })),
-    );
+    menuPieces.forEach((piece, cell) => {
+      this.track.sync(Object.assign([], { [cell]: { ...piece, passed: 0, serial: cell } }));
+      this.world!.join(cell, piece);
+    });
     const first = menuLoop[0]!;
     const at = this.o.at(first.cell);
     const heading = this.o.dir(first.from);
@@ -279,6 +280,7 @@ export class GameScene extends Phaser.Scene {
     const { state } = round;
     for (const t of state.train.trail) this.path.push(this.o.dir(t.from), this.o.dir(t.to));
     this.track.sync(state.pieces);
+    state.pieces.forEach((piece, cell) => piece && this.world!.join(cell, piece));
     let car = 0;
     state.groups.forEach((g, i) => {
       if (g.boarded) {
@@ -529,13 +531,16 @@ export class GameScene extends Phaser.Scene {
     this.world!.reveal(this.hints.sync(state, { allowed: this.look.hints }));
   }
 
+  /** Доля въезда на вокзал: 0 — на пороге, 1 — встал у платформы */
+  private arrival(finale: { t: number }): number {
+    return Math.min(1, (finale.t * 1000) / balance.anim.arriveMs);
+  }
+
   /** Где сейчас нос паровоза на пути */
   private head(state: GameState): number {
     const { train } = state;
-    if (this.finale) {
-      const u = Math.min(1, (this.finale.t * 1000) / balance.anim.arriveMs);
-      return this.finale.from + (this.path.length - this.finale.from) * ease.out(u);
-    }
+    if (this.finale)
+      return this.finale.from + (this.path.length - this.finale.from) * ease.out(this.arrival(this.finale));
     const i = train.trail.length - 1;
     if (i < 0) return 0;
     const f = (state.time - train.lastStepAt) / Math.max(1e-6, train.nextStepAt - train.lastStepAt);
@@ -591,9 +596,8 @@ export class GameScene extends Phaser.Scene {
       const { state } = round;
       if (this.finale) this.finale.t += dt;
       s = this.head(state);
-      moving =
-        state.train.status === 'moving' ||
-        (this.finale !== null && this.finale.t * 1100 < balance.anim.arriveMs);
+      // последние сантиметры паровоз докатывается молча
+      moving = state.train.status === 'moving' || (this.finale !== null && this.arrival(this.finale) < 0.9);
       speed =
         speedRatio(state.config, state.time - state.train.departAt) * (round.fast && round.closed ? 2 : 1);
       const left = (state.train.departAt - state.time) / state.config.departA;

@@ -91,8 +91,10 @@ export class Juice {
       case 'LAID': {
         const { x, y } = this.at(e.cell);
         if (e.replaced) track.discard(e.cell, p.crateAt());
+        world.join(e.cell, null);
         const serial = state.pieces[e.cell]?.serial ?? 0;
         track.lay(e.cell, e.piece, serial, () => {
+          world.join(e.cell, e.piece);
           particles.chips(x, y + UNIT * 0.1, this.calm ? 3 : 8);
           sound.play(e.replaced ? 'swap' : 'lay', { pan: p.pan(x) });
           if (e.tight) sound.play('steam', { pan: p.pan(x), volume: 0.5 });

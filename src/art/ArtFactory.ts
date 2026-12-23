@@ -83,6 +83,13 @@ export class ArtFactory {
     return image;
   }
 
+  /** Срезать низ картинки: виден только верх до `y` клеток экрана от начала координат; null — вся */
+  trim(image: Phaser.GameObjects.Image, key: string, y: number | null): void {
+    const { tile } = this.entry(key);
+    if (y === null) image.setCrop();
+    else image.setCrop(0, 0, tile.w, Math.min(tile.h, tile.oy + y * tile.ppu));
+  }
+
   /** Картинка для DOM: отдельная канва с одним предметом */
   picture(key: string, { shadow = false } = {}): HTMLCanvasElement {
     const { tile } = this.entry(key);

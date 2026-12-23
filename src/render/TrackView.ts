@@ -40,7 +40,8 @@ export class TrackView {
     const { x, y } = this.o.at(cell);
     const key = keys.track(this.o.piece(piece), serial);
     const shade = this.art.image(this.scene, `${key}:shadow`, wx(x), wy(y));
-    const image = this.art.image(this.scene, key, wx(x), wy(y));
+    // ближний кусок закрывает торец дальнего: шов — тонкая линия, в каком бы порядке ни клали
+    const image = this.art.image(this.scene, key, wx(x), wy(y)).setDepth(y);
     this.layers.trackShade.add(shade);
     this.layers.track.add(image);
     const laid = { image, shade };
@@ -88,7 +89,7 @@ export class TrackView {
     this.laid.delete(cell);
     old.shade.destroy();
     this.layers.track.remove(old.image);
-    this.layers.effects.add(old.image);
+    this.layers.effects.add(old.image.setDepth(0));
     this.fly(old.image, to, () => old.image.destroy());
   }
 

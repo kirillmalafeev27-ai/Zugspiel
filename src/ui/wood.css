@@ -223,6 +223,7 @@
 .crate__art .toy,
 .question__icon .toy {
   position: absolute;
+  filter: drop-shadow(0 1px 1px rgba(56, 33, 15, 0.45));
 }
 .crate__label {
   position: relative;

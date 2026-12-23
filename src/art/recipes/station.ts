@@ -4,6 +4,7 @@ import { FIELD_CAMERA } from '../../shared/toy3d/engine';
 import { MeshBuilder, brass, enamel, mixCss, paint, turned, type V3 } from '../../shared/woodKit';
 import { glyphs } from '../glyphs';
 import { BASE_COLOR, frontWindow, gableRoof, gableWalls } from './house';
+import { RAIL } from './track';
 
 const S = palette.station;
 /** Наклон табличек и циферблатов: плоскость смотрит прямо на зрителя */
@@ -186,9 +187,14 @@ function deck(m: MeshBuilder, axis: 0 | 1): void {
       }),
     );
     const at = -0.49 + ((i + 0.5) * 0.98) / n;
-    m.group({ at: axis === 0 ? [0, at, 0] : [at, 0, 0] }, () =>
-      axis === 0 ? m.box(0.98, 0.98 / n - 0.006, 0.026, 0.007) : m.box(0.98 / n - 0.006, 0.98, 0.026, 0.007),
-    );
+    const plank = 0.98 / n - 0.006;
+    if (axis === 1) m.group({ at: [at, 0, 0] }, () => m.box(plank, 0.98, 0.026, 0.007));
+    // путь от зрителя вглубь прорезает настил: иначе его кромка легла бы полосой поперёк рельсов
+    else {
+      const w = 0.49 - RAIL.half - 0.004;
+      for (const s of [-1, 1])
+        m.group({ at: [s * (0.49 - w / 2), at, 0] }, () => m.box(w, plank, 0.026, 0.007));
+    }
   }
   m.use(enamel(S.wall, { grain: 0.1 }));
   for (const s of [-1, 1]) {

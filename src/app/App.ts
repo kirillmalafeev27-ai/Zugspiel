@@ -681,13 +681,14 @@ export class App {
       boarded: state.groups.filter((g) => g.boarded).length,
     });
     const q = ru.question;
-    // значок в шапке: предмет ровно посреди квадратика, тень свисает наружу
+    // значок в шапке: предмет ровно посреди квадратика; длинная тень легла бы на слова
     const box = 28;
     const small = this.layout.compact ? 0.5 : 0.56;
-    const badge = (key: string, scale: number, dy = 0): Node => art.placed(key, box / 2, box / 2 + dy, scale);
+    const badge = (key: string, scale: number, dy = 0): Node =>
+      art.placed(key, box / 2, box / 2 + dy, scale, false);
     if (closed && !state.intent) this.panel.setHeader('closed', q.closed);
     else if (state.ready) this.panel.setHeader('ready', q.ready);
-    else if (crate) this.panel.setHeader('crate', q.crate, 'crate', () => badge('crate', small, 5));
+    else if (crate) this.panel.setHeader('crate', q.crate, 'crate', () => badge('crate', small * 0.85, 4));
     else if (plan) {
       const p = o.piece(plan);
       this.panel.setHeader('lay', q.lay, `${p.kind}${p.rot}`, () => badge(`piece:${p.kind}:${p.rot}`, small));
