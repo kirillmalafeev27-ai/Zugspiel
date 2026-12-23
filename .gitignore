@@ -1,6 +1,9 @@
 node_modules/
 dist/
+dist-server/
 *.local
+.env
+.env.*
 .DS_Store
 coverage/
 test-results/
