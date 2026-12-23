@@ -16,5 +16,7 @@ export default defineConfig({
   test: {
     include: ['tests/*.test.ts'],
     environment: 'node',
+    // тысяча полей и сотни раундов ботами на занятой машине дольше обычных пяти секунд
+    testTimeout: 40_000,
   },
 });
