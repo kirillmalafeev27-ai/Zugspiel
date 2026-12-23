@@ -55,6 +55,9 @@ const spills = (page: Page): Promise<string[]> =>
     const bars = [...document.querySelectorAll('.bar')].filter((b) => !(b as HTMLElement).hidden);
     if (bars.length !== current!.options.length) out.push(`${current!.id}: брусков ${bars.length}`);
     bars.forEach((b, i) => check(b.querySelector('.bar__text')!, b, `${current!.id} вариант ${i + 1}`));
+    // варианты — ровня: размер букв не подсказывает ответ
+    const sizes = bars.map((b) => parseFloat(getComputedStyle(b.querySelector('.bar__text')!).fontSize));
+    if (Math.min(...sizes) < Math.max(...sizes) * 0.72) out.push(`${current!.id}: буквы ${sizes.join(', ')}`);
     return out;
   });
 

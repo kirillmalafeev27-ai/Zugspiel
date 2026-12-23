@@ -172,12 +172,22 @@ export class QuestionPanel {
           return shrink(b.text, b.root, max, min);
         })
         .every(Boolean);
+    // варианты — ровня: мельчают вместе, но одно длинное слово не утянет за собой остальные
+    const even = (): void => {
+      const own = shown.map((b) => parseFloat(b.text.style.fontSize));
+      const common = Math.max(Math.min(...own), Math.round(Math.max(...own) * 0.75));
+      shown.forEach((b, i) => (b.text.style.fontSize = `${Math.min(own[i]!, common)}px`));
+    };
     const { classList } = this.grid;
     classList.remove('is-tight');
-    if (fitAll(13)) return true;
-    // словам нужнее место, чем подсказкам клавиш
-    classList.add('is-tight');
-    return fitAll(12);
+    let ok = fitAll(13);
+    if (!ok) {
+      // словам нужнее место, чем подсказкам клавиш
+      classList.add('is-tight');
+      ok = fitAll(12);
+    }
+    even();
+    return ok;
   }
 
   press(i: number): void {
