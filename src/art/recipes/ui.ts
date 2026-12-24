@@ -63,7 +63,8 @@ const rim = (
         holes: [roundRect(w - t * 2, h - t * 2, Math.max(0.02, r - t * 0.7), 6)],
       },
       height,
-      bevel,
+      // фаски с двух сторон не должны встретиться: иначе кольцо зарастает
+      Math.min(bevel, t * 0.42),
       { segs: 3 },
     ),
   );

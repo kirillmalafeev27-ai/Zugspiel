@@ -10,7 +10,7 @@ import {
   isVocabTopic,
   type QuizConfig,
 } from '../../shared/questions/topics';
-import { TopicTrain, type Load } from '../TopicTrain';
+import { TopicTrain, loadsOf } from '../TopicTrain';
 import type { UiArt } from '../UiArt';
 import { choice, row } from '../controls';
 import { button, el, icon } from '../dom';
@@ -69,21 +69,20 @@ function noteOf({ by, ready, why }: AiStatus): string {
  */
 export function topicsScreen(o: {
   art: UiArt;
+  /** CSS-пикселей в единице модели состава */
+  px: number;
   initial: QuizConfig | null;
   status: Promise<AiStatus>;
   /** открыто кнопкой «Играть»: после выбора — сразу в путь */
   go: boolean;
   calm: boolean;
-  /** экран открыт заново в другом размере: без представления */
-  again: boolean;
-  sound: { pick: () => void; drop: () => void; couple: () => void; leave: () => void };
-  /** черновик: выбор переживает поворот экрана */
-  change: (c: QuizConfig) => void;
+  sound: { pick: () => void; drop: () => void; couple: () => void };
   done: (c: QuizConfig) => void;
   bank: () => void;
   back: () => void;
 }): Screen {
   const q = ru.quiz;
+  let open = false;
   const cur: QuizConfig = { ...NEW, ...o.initial, grammarTopics: [...(o.initial?.grammarTopics ?? [])] };
 
   const toggle = (topic: string): void => {
@@ -95,7 +94,7 @@ export function topicsScreen(o: {
     sync();
   };
 
-  const train = new TopicTrain(o.art, (key) => {
+  const train = new TopicTrain(o.art, o.px, (key) => {
     if (key === 'order') cur.wortstellung = false;
     else if (key === 'audio') cur.listening = false;
     else cur.grammarTopics = cur.grammarTopics.filter((t) => t !== key);
@@ -104,11 +103,6 @@ export function topicsScreen(o: {
   });
   train.calm = o.calm;
   train.onCouple = o.sound.couple;
-  const loads = (): Load[] => [
-    ...cur.grammarTopics.map((t): Load => ({ key: t, text: t, lang: 'de', kind: 'topic' })),
-    ...(cur.wortstellung ? [{ key: 'order', text: q.order, lang: 'ru', kind: 'order' } as const] : []),
-    ...(cur.listening ? [{ key: 'audio', text: q.listening, lang: 'ru', kind: 'audio' } as const] : []),
-  ];
 
   // ── ящички с темами
   const chips: { root: HTMLButtonElement; topic: string }[] = [];
@@ -219,8 +213,7 @@ export function topicsScreen(o: {
       class: 'btn',
       skin: 'button:blue',
       onClick: () => {
-        o.sound.leave();
-        train.leave();
+        if (o.go) train.leave();
         o.done({ ...cur, grammarTopics: [...cur.grammarTopics] });
       },
     },
@@ -228,7 +221,7 @@ export function topicsScreen(o: {
     el('span', { text: o.go ? q.go : q.done }),
   );
 
-  const sync = (quiet = false): void => {
+  const sync = (): void => {
     const n = cur.grammarTopics.length;
     count.textContent = q.count(n, MAX_GRAMMAR_TOPICS);
     for (const { root, topic } of chips) {
@@ -251,8 +244,7 @@ export function topicsScreen(o: {
     listening.paint();
     levelName.textContent = q.levels[cur.level];
     done.disabled = n === 0 && !cur.listening;
-    train.set(loads(), quiet);
-    o.change({ ...cur, grammarTopics: [...cur.grammarTopics] });
+    if (open) train.set(loadsOf(cur));
   };
 
   const root = el(
@@ -271,21 +263,19 @@ export function topicsScreen(o: {
         ),
       ),
       train.root,
+      el('div', { class: 'topics__level' }, el('p', { class: 'row__name', text: q.level }, levelName), level),
       el(
         'div',
-        { class: 'topics__level' },
-        el('span', { class: 'row__name', text: q.level }, levelName),
-        level,
-      ),
-      el(
-        'div',
-        { class: 'topics__list' },
-        count,
-        ...drawers.map((d) => d.box.root),
-        el('h3', { class: 'topics__count', text: q.about }),
-        about.root,
-        orderRow,
-        row(q.listening, listening, q.listeningNote),
+        { class: 'topics__scroll' },
+        el(
+          'div',
+          { class: 'topics__list' },
+          count,
+          ...drawers.map((d) => d.box.root),
+          el('h3', { class: 'topics__count', text: q.about }),
+          about.root,
+        ),
+        el('div', { class: 'topics__more' }, orderRow, row(q.listening, listening, q.listeningNote)),
       ),
       note,
       el(
@@ -299,7 +289,7 @@ export function topicsScreen(o: {
       ),
     ),
   );
-  if (o.again) sync(true);
+  sync();
   return {
     root,
     focus: done,
@@ -307,6 +297,9 @@ export function topicsScreen(o: {
     dim: true,
     blur: true,
     // состав подъезжает, когда экран уже виден
-    visible: () => sync(o.again),
+    visible: () => {
+      open = true;
+      train.set(loadsOf(cur));
+    },
   };
 }

@@ -91,10 +91,18 @@ export function wheel(
   });
 }
 
-const wheelLook = { rim: P.wheels, spoke: palette.metal.spoke };
+export const wheelLook = { rim: P.wheels, spoke: palette.metal.spoke };
 
-function axle(m: MeshBuilder, x: number, z: number, r: number, y: number, pin = 0): void {
-  for (const s of [1, -1]) {
+function axle(
+  m: MeshBuilder,
+  x: number,
+  z: number,
+  r: number,
+  y: number,
+  pin = 0,
+  sides: readonly number[] = [1, -1],
+): void {
+  for (const s of sides) {
     m.group({ at: [x, s * y, z], rz: s > 0 ? 0 : Math.PI }, () =>
       wheel(m, r, 0.052, wheelLook, s > 0 ? pin : -pin),
     );
@@ -134,8 +142,14 @@ export function locoMesh(): MeshBuilder {
   return m;
 }
 
-/** Паровоз внутри чужой сборки: там его можно повернуть */
-export function buildLoco(m: MeshBuilder): void {
+/** Насколько колёса и дышла отстоят от оси паровоза */
+export const LOCO_SIDE = { wheel: 0.172, rod: 0.216 } as const;
+
+/**
+ * Паровоз внутри чужой сборки: там его можно повернуть. `sides` — на каких бортах есть колёса и
+ * дышла: на экране тем ближние крутятся отдельно.
+ */
+export function buildLoco(m: MeshBuilder, sides: readonly number[] = [1, -1]): void {
   const green = enamel(P.body, { seed: 0.2, rough: 0.13 });
   const dark = enamel(P.cab, { seed: 0.6, rough: 0.16 });
   const gold = brass(P.brass, { rough: 0.17 });
@@ -314,18 +328,18 @@ export function buildLoco(m: MeshBuilder): void {
   );
 
   // колёса
-  const y = 0.172;
+  const y = LOCO_SIDE.wheel;
   LOCO.axles.forEach((x, i) =>
-    m.withBone(LOCO_BONE.wheel1 + i, () => axle(m, x, AXLE_Z, LOCO.wheelR, y, LOCO.crank)),
+    m.withBone(LOCO_BONE.wheel1 + i, () => axle(m, x, AXLE_Z, LOCO.wheelR, y, LOCO.crank, sides)),
   );
-  m.withBone(LOCO_BONE.pilot, () => axle(m, LOCO.pilotX, LOCO.railZ + LOCO.pilotR, LOCO.pilotR, y));
+  m.withBone(LOCO_BONE.pilot, () => axle(m, LOCO.pilotX, LOCO.railZ + LOCO.pilotR, LOCO.pilotR, y, 0, sides));
   // дышла: в исходной позе палец ближнего борта смотрит вдоль +x, дальнего — назад
-  for (const side of [1, -1]) {
+  for (const side of sides) {
     m.withBone(side > 0 ? LOCO_BONE.rods : LOCO_BONE.rodsFar, () => {
       m.use(gold);
       const a = LOCO.axles[0] + side * LOCO.crank;
       const b = LOCO.axles[2] + side * LOCO.crank;
-      m.group({ at: [(a + b) / 2, side * (y + 0.044), AXLE_Z - 0.012] }, () =>
+      m.group({ at: [(a + b) / 2, side * LOCO_SIDE.rod, AXLE_Z - 0.012] }, () =>
         m.box(b - a + 0.05, 0.014, 0.024, 0.006),
       );
     });

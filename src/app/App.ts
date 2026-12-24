@@ -18,6 +18,8 @@ import { layoutFor, readInsets, type FieldSpan, type ScreenLayout } from '../sha
 import { QualityWatch } from '../shared/quality';
 import { QuestionPanel, type Answer } from '../shared/QuestionPanel';
 import { Speaker } from '../shared/questions/speech';
+import type { AiStatus } from '../shared/questions/quizApi';
+import type { QuizConfig } from '../shared/questions/topics';
 import { kindOf, type QuestionProvider } from '../shared/questions/types';
 import { localStorageWith, type Storage } from '../shared/storage';
 import { GROUND_Y, ToyEngine } from '../shared/toy3d/engine';
@@ -32,6 +34,7 @@ import { errorScreen, pauseScreen } from '../ui/screens/pause';
 import { resultsScreen } from '../ui/screens/results';
 import { ScreenHost, type Screen } from '../ui/screens/Screen';
 import { settingsScreen } from '../ui/screens/settings';
+import { topicsScreen } from '../ui/screens/topics';
 import { Skins } from '../ui/Skins';
 import { Twinkle } from '../ui/Twinkle';
 import { UiArt } from '../ui/UiArt';
@@ -101,6 +104,8 @@ export class App {
   private landed = false;
   /** первый вопрос раунда на месте (или стало ясно, что его не будет) */
   private served = false;
+  /** кто сочиняет задания; null — ещё не ответил */
+  private author: AiStatus | null = null;
   /** для какой раскладки доски под варианты уже испечены */
   private panelFor = '';
   private cursor: Cell | null = null;
@@ -185,6 +190,7 @@ export class App {
 
   async start(): Promise<void> {
     const step = (u: number): void => this.loading.progress(u);
+    const met = this.meetAuthor();
     await fontsReady();
     if (this.dead) return;
     const engine = ToyEngine.create();
@@ -221,7 +227,10 @@ export class App {
     );
     if (this.dead) return;
     await this.bakeUi((u) => step(0.78 + u * 0.22));
+    // к этому времени ответ обычно давно пришёл
+    await met;
     if (this.dead) return;
+    this.stage.setSize(this.measure(), this.low);
     this.showMenu();
     step(1);
     this.loading.done();
@@ -263,6 +272,10 @@ export class App {
   private async reshape(tasks: boolean): Promise<void> {
     this.tasks = tasks;
     this.panel.setTasks(tasks);
+    if (tasks && this.art && !this.art.has('horn')) {
+      await this.art.horn();
+      if (this.art.has('horn')) this.panel.setHorn(this.art.picture('horn'));
+    }
     this.stage?.setSize(this.measure(), this.low);
     for (const job of this.panelJobs()) await job();
   }
@@ -347,7 +360,8 @@ export class App {
 
     // заставка: поле между названием и кнопками
     const top = inset.top + (l.landscape ? Math.min(h * 0.215, 190) : Math.min(h * 0.185, 170));
-    const bottom = inset.bottom + (l.landscape ? Math.min(h * 0.14, 104) : l.compact ? 150 : 178);
+    const buttons = l.landscape ? Math.min(h * 0.14, 104) : l.compact ? 150 : 178;
+    const bottom = inset.bottom + buttons + (this.offersQuiz && !l.landscape ? balance.ui.ticketRow : 0);
     return {
       w,
       h,
@@ -475,19 +489,90 @@ export class App {
   private menu(): void {
     this.open(() => {
       void this.host.show(
-        menuScreen(this.art!, {
-          play: () => void this.play(this.options.level ?? this.progress.frontier),
-          levels: () => {
-            this.press();
-            void this.levelList();
+        menuScreen(
+          this.art!,
+          {
+            play: () => this.depart(this.options.level ?? this.progress.frontier),
+            levels: () => {
+              this.press();
+              void this.levelList();
+            },
+            settings: () => {
+              this.press();
+              this.openSettings(() => this.menu());
+            },
           },
-          settings: () => {
-            this.press();
-            this.openSettings(() => this.menu());
-          },
-        }),
+          this.offersQuiz ? { ...this.quizLabel, open: () => void this.topicList() } : null,
+        ),
       );
     });
+  }
+
+  /** Узнать, есть ли кому сочинять задания: без этого в меню нет билета «Вопросы» */
+  private async meetAuthor(): Promise<void> {
+    const { topics } = this.quiz;
+    if (!topics) return;
+    const asked = topics.api.status().then((status) => {
+      const offered = this.offersQuiz;
+      this.author = status;
+      // ответ опоздал к открытому меню — билет появится в нём сразу
+      if (this.mode !== 'menu' || offered === this.offersQuiz) return;
+      if (!this.host.current?.root.classList.contains('menu')) return;
+      this.stage?.setSize(this.measure(), this.low);
+      this.showMenu();
+    });
+    await Promise.race([asked, new Promise((r) => setTimeout(r, balance.ai.statusWaitMs))]);
+  }
+
+  /** Темы предлагаем, только если за ними есть живой источник */
+  private get offersQuiz(): boolean {
+    return !!this.author?.by;
+  }
+
+  /** «Играть» и выбор уровня. В самый первый раз игрок сначала решает, какие вопросы ему нужны */
+  private depart(id: number): void {
+    if (this.author?.ready && !this.quiz.chosen) void this.topicList(id);
+    else void this.play(id);
+  }
+
+  /** Выбор тем. `go` — уровень, который ждёт: после выбора сразу в путь */
+  private async topicList(go: number | null = null): Promise<void> {
+    const { art, quiz } = this;
+    if (!art || !quiz.topics || this.busy) return;
+    this.press();
+    const px = this.trainPx;
+    await art.topics(px);
+    if (this.mode !== 'menu') return;
+    const decide = (config: QuizConfig | null): void => {
+      quiz.choose(config);
+      if (go !== null) {
+        this.sound.play('horn', { volume: 0.5 });
+        return void this.play(go);
+      }
+      this.press();
+      this.menu();
+    };
+    const screen = topicsScreen({
+      art,
+      px,
+      initial: quiz.config,
+      status: quiz.topics.api.status(),
+      go: go !== null,
+      calm: this.settings.now.calm,
+      sound: {
+        pick: () => this.sound.play('pick'),
+        drop: () => this.sound.play('pick', { rate: 0.75 }),
+        couple: () => this.sound.play('lay', { volume: 0.4, rate: 1.35 }),
+      },
+      done: decide,
+      bank: () => decide(null),
+      back: () => {
+        this.press();
+        this.menu();
+      },
+    });
+    // места на этом экране держит CSS: при новом размере выбор остаётся, доски — по мерке
+    this.open((again) => void (again ? this.skins?.dress(screen.root) : this.host.show(screen)));
   }
 
   private async levelList(): Promise<void> {
@@ -506,7 +591,7 @@ export class App {
     this.open(() => {
       void this.host.show(
         levelsScreen(this.art!, cards, cube, {
-          pick: (id) => void this.play(id),
+          pick: (id) => this.depart(id),
           back: () => {
             this.press();
             this.menu();
@@ -622,7 +707,7 @@ export class App {
   private begin(): void {
     const { round, stage, quiz } = this;
     if (this.mode !== 'intro' || !this.landed || !round || !stage) return;
-    if (!this.served) return this.later(balance.question.waitNoteMs, () => this.brew());
+    if (!this.served) return this.later(balance.question.waitNoteMs, () => void this.brew());
     const kind = quiz.open();
     // ждали заданий, а пришёл вопрос из банка: думать над ним недолго, и часы пойдут по его мерке
     if ((kind === 'task') !== this.tasks) round.repace(quiz.pace(kind));
@@ -637,14 +722,23 @@ export class App {
   }
 
   /** Первые задания ещё сочиняются: поле открыто, раунд ждёт */
-  private brew(): void {
-    if (this.mode !== 'intro' || !this.landed || this.served) return;
+  private async brew(): Promise<void> {
+    const { art, quiz } = this;
+    const waiting = (): boolean => this.mode === 'intro' && this.landed && !this.served;
+    if (!waiting() || !art) return;
+    await art.topics(this.trainPx);
+    const { config } = quiz;
+    if (!waiting() || !config) return;
     this.open(() => {
       void this.host.show(
-        brewScreen(this.quizLabel, this.layout.question, {
+        brewScreen({
+          art,
+          config,
+          place: this.layout.question,
+          calm: this.settings.now.calm,
           bank: () => {
             this.press();
-            this.quiz.skip();
+            quiz.skip();
           },
           menu: () => void this.toMenu(),
         }),
@@ -652,10 +746,15 @@ export class App {
     });
   }
 
-  /** Что выбрал игрок — одной строкой */
-  private get quizLabel(): string {
+  /** Масштаб состава из тем: CSS-пикселей в единице модели */
+  private get trainPx(): number {
+    return this.layout.compact ? 76 : this.layout.landscape ? 100 : 94;
+  }
+
+  /** Что выбрал игрок — строка на билете */
+  private get quizLabel(): { text: string; rest: string } {
     const { config } = this.quiz;
-    return config ? ru.quiz.summary(config) : ru.quiz.bank;
+    return config ? ru.quiz.summary(config) : { text: ru.quiz.bank, rest: '' };
   }
 
   private endRound(): void {
@@ -967,7 +1066,9 @@ export class App {
       await stage.bake(stage.need(menuLevel, this.settings.now.words, this.low));
       if (this.dead) return;
       stage.scene.frozen = false;
+      stage.setSize(this.measure(), this.low);
       this.showMenu();
+      if (!this.offersQuiz) void this.meetAuthor();
     } finally {
       this.busy = false;
     }

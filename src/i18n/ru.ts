@@ -48,11 +48,16 @@ export const ru = {
   quiz: {
     title: 'Вопросы',
     bank: 'Встроенный набор',
-    /** «B1 · Dativ, Perfekt и ещё 2» */
-    summary: (c: QuizConfig): string => {
+    /** «B1 · Dativ, Perfekt» + «и ещё 2»: хвост отдельно, чтобы длинные названия его не вытеснили */
+    summary: (c: QuizConfig): { text: string; rest: string } => {
       const topics = [...c.grammarTopics, ...(c.listening ? ['аудирование'] : [])];
-      const rest = topics.length - 2;
-      return `${c.level} · ${topics.slice(0, 2).join(', ')}${rest > 0 ? ` и ещё ${rest}` : ''}`;
+      // два длинных названия на билет не влезут
+      const named = topics.slice(0, 2).join(', ').length > 30 ? 1 : 2;
+      const rest = topics.length - named;
+      return {
+        text: `${c.level} · ${topics.slice(0, named).join(', ')}`,
+        rest: rest > 0 ? `и ещё ${rest}` : '',
+      };
     },
     level: 'Уровень',
     levels: {

@@ -15,6 +15,8 @@ export class Quiz {
   readonly topics: TopicQuestions | null;
   readonly paces: Paces;
   private saved: { chosen: boolean; config: QuizConfig | null };
+  /** на каких вопросах шёл прошлый раунд: на такие же и сделан последний заказ */
+  private last: QuestionKind | null = null;
 
   constructor(
     source: QuestionProvider,
@@ -45,6 +47,7 @@ export class Quiz {
     // те же темы, и задания по ним ещё придут: готовые очереди не выбрасываем
     if (same && (config === null || this.topics?.expects === 'task')) return;
     this.topics?.configure(config);
+    this.last = null;
     this.feed.drop();
     // задания готовятся, пока игрок ещё в меню
     if (config) void this.feed.prime();
@@ -55,8 +58,9 @@ export class Quiz {
     const { feed, topics } = this;
     topics?.setRound(null);
     const kind = topics?.expects ?? 'bank';
-    // на очереди с прошлого раза мог остаться вопрос другого вида
-    if (feed.ready && kindOf(feed.ready) !== kind) feed.drop();
+    // с прошлого раза мог остаться вопрос другого вида — или заказ на него
+    const left = feed.ready ? kindOf(feed.ready) : this.last;
+    if (left !== null && left !== kind) feed.drop();
     void feed.prime();
     return kind;
   }
@@ -65,6 +69,7 @@ export class Quiz {
   open(): QuestionKind {
     const first = this.feed.ready;
     const kind = first ? kindOf(first) : 'bank';
+    this.last = kind;
     this.topics?.setRound(kind);
     return kind;
   }

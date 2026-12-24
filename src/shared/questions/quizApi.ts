@@ -31,7 +31,7 @@ export interface QuizApi {
   status(): Promise<AiStatus>;
   /** Блок заданий как есть: ответу не доверяем, форму проверяет AiQuestionProvider */
   generate(request: QuizRequest): Promise<unknown[]>;
-  /** готовить задания, как только темы выбраны; иначе — когда игрок начал раунд */
+  /** можно готовить задания заранее, без действий игрока: он платит за них не сам */
   readonly eager: boolean;
   /** одновременных запросов */
   readonly parallel: number;
@@ -82,20 +82,31 @@ export function httpApi(o: { baseUrl?: string; fetch?: typeof fetch } = {}): Qui
     throw new Error(text);
   };
 
+  const probe = async (): Promise<AiStatus> => {
+    const res = await call(url('api/quiz/status'), { signal: AbortSignal.timeout(balance.ai.probeMs) });
+    if (!res.ok)
+      throw NO_API.has(res.status) ? new QuizOffline('API нет', true) : new Error(`HTTP ${res.status}`);
+    // простой хостинг может ответить и самой страницей игры
+    const r = (await res.json().catch(() => null)) as { generationConfigured?: unknown } | null;
+    if (!r || typeof r !== 'object') throw new QuizOffline('Это не API', true);
+    return { by: 'server', ready: r.generationConfigured === true };
+  };
   let state: Promise<AiStatus> | null = null;
   let voiced = true;
   return {
     eager: true,
     parallel: Infinity,
     patienceMs: balance.ai.firstWaitMs,
-    status: () =>
-      (state ??= call(url('api/quiz/status'), { signal: AbortSignal.timeout(balance.ai.requestTimeoutMs) })
-        .then(async (res): Promise<AiStatus> => {
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const r = (await res.json()) as { generationConfigured?: unknown } | null;
-          return { by: 'server', ready: r?.generationConfigured === true };
-        })
-        .catch((): AiStatus => ({ by: null, ready: false }))),
+    async status() {
+      const asked = (state ??= probe());
+      try {
+        return await asked;
+      } catch (e) {
+        // API здесь нет — это навсегда; подвела связь — в следующий раз спросим снова
+        if (!(e instanceof QuizOffline) && state === asked) state = null;
+        return { by: null, ready: false };
+      }
+    },
     async generate({ kind, ...request }) {
       const path = kind === 'audio' ? 'api/generate-audio-questions' : 'api/generate-questions';
       const res = await post(path, request, balance.ai.requestTimeoutMs);

@@ -1,16 +1,16 @@
 import { palette } from '../config/palette';
 import { ru } from '../i18n/ru';
-import { tips } from '../i18n/tips.ru';
 import { el } from './dom';
+import { factLine, shuffledFacts } from './fact';
 
 const NS = 'http://www.w3.org/2000/svg';
 const P = palette.loco;
 
-/** Паровозик загрузки — пока настоящие игрушки ещё вытачиваются */
-function loco(): SVGSVGElement {
+/** Нарисованный паровозик: на экране загрузки, пока игрушки вытачиваются, и печатью на билете */
+export function loco(className = 'loading__loco'): SVGSVGElement {
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 124 88');
-  svg.setAttribute('class', 'loading__loco');
+  svg.setAttribute('class', className);
   svg.setAttribute('aria-hidden', 'true');
   const add = (name: string, attrs: Record<string, string | number>, parent: Element = svg): SVGElement => {
     const n = document.createElementNS(NS, name);
@@ -56,16 +56,6 @@ function loco(): SVGSVGElement {
   return svg;
 }
 
-/** Паровозик с клубами пара: едет и по экрану загрузки, и пока готовятся задания */
-export function steamEngine(): Element[] {
-  const puffs = [0, 1, 2].map((i) => {
-    const p = el('i', { class: 'loading__puff' });
-    p.style.animationDelay = `${i * 0.5}s`;
-    return p;
-  });
-  return [...puffs, loco()];
-}
-
 /** Экран загрузки с фактом (план 11.5.8): паровозик едет, пока вытачиваются игрушки */
 export class Loading {
   readonly root: HTMLElement;
@@ -74,11 +64,13 @@ export class Loading {
   private at = 0;
 
   constructor() {
-    const tip = tips[Math.floor(Math.random() * tips.length)]!;
-    const fact = el('p', { class: 'loading__tip' });
-    for (const part of tip.parts)
-      fact.append(typeof part === 'string' ? part : el('span', { text: part.de, attrs: { lang: 'de' } }));
-    const engine = el('span', { class: 'loading__engine' }, ...steamEngine());
+    const fact = factLine(shuffledFacts()(), 'loading__tip');
+    const puffs = [0, 1, 2].map((i) => {
+      const p = el('i', { class: 'loading__puff' });
+      p.style.animationDelay = `${i * 0.5}s`;
+      return p;
+    });
+    const engine = el('span', { class: 'loading__engine' }, ...puffs, loco());
     this.bar = engine;
     this.what = el('p', { class: 'loading__what', text: ru.loading });
     this.root = el(

@@ -2,7 +2,7 @@ import { palette } from '../../config/palette';
 import { MeshBuilder, brass, enamel, mixCss, woodGrain, type Material } from '../../shared/woodKit';
 import { SIDE_CAMERA } from '../../shared/toy3d/engine';
 import { glyphs } from '../glyphs';
-import { buildLoco, buffer, wheel } from './loco';
+import { AXLE_Z, LOCO, LOCO_SIDE, buildLoco, buffer, wheel, wheelLook } from './loco';
 import { houseMesh } from './house';
 import { treeMesh } from './tree';
 
@@ -43,10 +43,11 @@ export const WAGONS: readonly { color: string; cargo: Cargo; text?: string }[] =
 export const BRICKS_WAGON = 5;
 export const HORN_WAGON = 6;
 
+/** Паровоз в профиль, без колёс на ближнем борту: они и дышло — отдельные картинки и крутятся */
 export function profileLocoMesh(): MeshBuilder {
   const m = new MeshBuilder();
   // рядом с высокими вагонами паровоз чуть крупнее, чем на поле: он здесь главный
-  m.group({ rz: Math.PI, scale: LOCO_SCALE }, () => buildLoco(m));
+  m.group({ rz: Math.PI, scale: LOCO_SCALE }, () => buildLoco(m, [1]));
   return m;
 }
 
@@ -186,6 +187,45 @@ export function wagonMesh(kind: number): MeshBuilder {
       x += b + 0.02;
     });
   } else m.group({ at: [-0.08, 0, 0.5], scale: 0.92 }, () => buildHorn(m));
+  return m;
+}
+
+const K = LOCO_SCALE;
+const near = LOCO_SIDE.wheel * K;
+/** Ходовая часть ближнего борта: где стоят оси (от середины паровоза) и какого радиуса колёса */
+export const RUNNING = {
+  drivers: LOCO.axles.map((x) => ({ x: -x * K, lift: liftOf(near, AXLE_Z * K) })),
+  pilot: { x: -LOCO.pilotX * K, lift: liftOf(near, (LOCO.railZ + LOCO.pilotR) * K) },
+  driverR: LOCO.wheelR * K,
+  pilotR: LOCO.pilotR * K,
+  rod: {
+    x: (-(LOCO.axles[0] + LOCO.axles[2]) / 2) * K,
+    lift: liftOf(LOCO_SIDE.rod * K, AXLE_Z * K),
+    crank: LOCO.crank * K,
+  },
+} as const;
+
+/** Ведущее колесо с пальцем: палец смотрит вправо */
+export function driverWheelMesh(): MeshBuilder {
+  const m = new MeshBuilder();
+  wheel(m, RUNNING.driverR, 0.052 * K, wheelLook, RUNNING.rod.crank);
+  return m;
+}
+export function pilotWheelMesh(): MeshBuilder {
+  const m = new MeshBuilder();
+  wheel(m, RUNNING.pilotR, 0.052 * K, wheelLook);
+  return m;
+}
+/** Дышло: латунный брус, который связывает ведущие колёса */
+export function rodMesh(): MeshBuilder {
+  const m = new MeshBuilder();
+  const length = (LOCO.axles[2] - LOCO.axles[0] + 0.05) * K;
+  m.use(GOLD);
+  m.group({ at: [0, 0, -0.012 * K] }, () => m.box(length, 0.014 * K, 0.024 * K, 0.006));
+  for (const x of LOCO.axles)
+    m.group({ at: [(x - (LOCO.axles[0] + LOCO.axles[2]) / 2) * -K, 0, 0], rx: -Math.PI / 2 }, () =>
+      m.cylinder(0.021 * K, 0.012 * K, 0.004, 18),
+    );
   return m;
 }
 

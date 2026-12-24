@@ -1,11 +1,14 @@
 import { ru } from '../../i18n/ru';
 import type { UiArt } from '../UiArt';
 import { button, el, icon } from '../dom';
+import { loco } from '../Loading';
 import type { Screen } from './Screen';
 
 export function menuScreen(
   art: UiArt,
   on: { play: () => void; levels: () => void; settings: () => void },
+  /** билет «Вопросы»: что выбрано и чем открыть выбор; null — выбирать не из чего */
+  quiz: { text: string; rest: string; open: () => void } | null = null,
 ): Screen {
   const title = art.has('title') ? art.picture('title') : null;
   if (title) title.classList.add('menu__letters');
@@ -51,6 +54,28 @@ export function menuScreen(
           icon('gear'),
         ),
       ),
+      quiz
+        ? button(
+            {
+              class: 'ticket',
+              skin: 'ticket',
+              onClick: quiz.open,
+              label: `${ru.quiz.title}: ${quiz.text} ${quiz.rest}`.trim(),
+            },
+            el('span', { class: 'ticket__stub' }, loco('ticket__loco')),
+            el(
+              'span',
+              { class: 'ticket__text' },
+              el('span', { class: 'ticket__what', text: ru.quiz.title }),
+              el(
+                'span',
+                { class: 'ticket__topics' },
+                el('span', { text: quiz.text }),
+                quiz.rest && el('span', { text: quiz.rest }),
+              ),
+            ),
+          )
+        : null,
     ),
   );
   return { root, focus: play };

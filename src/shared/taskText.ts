@@ -16,14 +16,25 @@ export function promptLines(text: string): string[] {
     .filter(Boolean);
 }
 
+/** Составные слова длиннее этого в полширины панели не влезают */
+const LONG_WORD = 18;
+
 /**
  * Варианты-предложения встают столбиком во всю ширину: четыре фразы, которые отличаются одной
- * деталью, так легко сравнить. Короткие — сеткой два на два.
+ * деталью, так легко сравнить. Туда же — немецкие составные слова, чтобы не рвать их посреди слога.
+ * Короткие — сеткой два на два.
  */
 export function isLongOptions(options: readonly string[]): boolean {
   return options.some((o) => {
-    const words = o.trim().split(/\s+/).length;
-    return words >= 4 || (words >= 3 && o.replace(/\u00ad/g, '').length > 24);
+    const words = o
+      .replace(/\u00ad/g, '')
+      .trim()
+      .split(/\s+/);
+    return (
+      words.length >= 4 ||
+      (words.length === 3 && words.join(' ').length > 24) ||
+      words.some((w) => w.length > LONG_WORD)
+    );
   });
 }
 

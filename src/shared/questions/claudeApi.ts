@@ -89,7 +89,7 @@ export function claudeApi(bridge: Bridge): QuizApi {
   };
 
   return {
-    // запрос к Claude — только по делу игрока: когда он нажал «Играть» или отвечает на вопросы
+    // запрос к Claude — только в ответ на действие: игрок выбрал темы, нажал «Играть» или отвечает
     eager: false,
     parallel: balance.ai.claudeParallel,
     patienceMs: balance.ai.firstWaitClaudeMs,

@@ -141,7 +141,7 @@ export class QuestionPanel {
     delete this.grid.dataset.shape;
     // размеры, подобранные для прошлой раскладки
     for (const text of [this.promptText, ...this.bars.map((b) => b.text)])
-      text.style.fontSize = text.style.whiteSpace = '';
+      text.style.fontSize = text.style.whiteSpace = text.style.overflowWrap = '';
   }
 
   /** Вместо вопроса — «Приготовься…» */
@@ -383,16 +383,24 @@ export class QuestionPanel {
     if (!shown.length || !this.question) return COZY.bars;
     const room = innerSize(shown[0]!.root);
     const max = clampTo(shown[0]!.root.clientHeight * (stack ? 0.42 : 0.36), 15, stack ? 20 : 23);
-    const fit = (wrap: boolean, min: number): number => {
-      for (const b of shown) b.text.style.whiteSpace = wrap ? '' : 'nowrap';
+    const fit = (white: string, wrap: string, min: number): number => {
+      for (const { text } of shown) Object.assign(text.style, { whiteSpace: white, overflowWrap: wrap });
       return largest(min, max, (s) => {
         for (const b of shown) b.text.style.fontSize = `${s}px`;
         return shown.every(({ text }) => text.scrollWidth <= room.w + 1 && text.offsetHeight <= room.h + 1);
       });
     };
     // фразы, которые отличаются одной деталью, проще сравнить, когда каждая — в одну строку
-    const line = fit(false, COZY.line - 1);
-    return line >= COZY.line ? line : fit(true, 11);
+    const line = fit('nowrap', '', COZY.line - 1);
+    if (line >= COZY.line) return line;
+    // длинное слово лучше чуть мельче, но целиком; рвётся оно, только если иначе никак
+    let size = fit('', 'normal', 11);
+    if (shown.some(({ text }) => text.scrollWidth > room.w + 1)) size = fit('', '', 11);
+    // не влезли и самые мелкие буквы — такая раскладка хуже любой, где влезли
+    const over = Math.max(
+      ...shown.map(({ text }) => Math.max(text.offsetHeight / room.h, text.scrollWidth / room.w)),
+    );
+    return over > 1.04 ? size / over / 2 : size;
   }
 
   // ─────────────────────────── ответ ───────────────────────────

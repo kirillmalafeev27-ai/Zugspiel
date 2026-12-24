@@ -648,7 +648,7 @@
 }
 .question.is-task .question__sign {
   place-items: center stretch;
-  padding: 8px 15px 9px;
+  padding: 10px 15px 11px;
 }
 .question.is-task .question__sheet {
   --how: clamp(11.5px, calc(var(--sheet, 17px) * 0.76), 15px);
@@ -759,24 +759,29 @@
 .question__listen:not([hidden]) ~ .question__prompt {
   flex: 1 0 100%;
 }
-.question__listen {
-  min-height: 44px;
-  padding: 0 18px 3px 12px;
+.btn.question__listen {
+  flex: none;
+  min-height: 46px;
+  padding: 0 16px 3px 11px;
   font-size: 16px;
-  gap: 8px;
+  gap: 7px;
 }
 .question__horn {
   position: relative;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 34px;
+  height: 34px;
+}
+.question__horn .toy {
+  filter: drop-shadow(1px 2px 1px rgba(60, 34, 14, 0.4));
 }
 .question__horn::before,
 .question__horn::after {
   content: '';
   position: absolute;
-  inset: -3px;
+  /* волны расходятся от раструба, а он смотрит вправо-вверх */
+  inset: -5px -9px 9px 5px;
   border: 2px solid var(--blue);
   border-radius: 50%;
   opacity: 0;
@@ -1105,13 +1110,26 @@
   position: absolute !important;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   padding: 16px 16px 17px;
   animation: pop 0.42s cubic-bezier(0.25, 1.5, 0.45, 1) both;
 }
 .brew__board:not(.has-skin) {
   background: #b98a58;
   border-radius: 14px;
+}
+.brew__title {
+  display: grid;
+  place-items: center;
+  flex: none;
+  height: 38px;
+  color: #2a3a63;
+  font-size: 18px;
+  font-weight: 900;
+}
+.brew__title:not(.has-skin) {
+  background: var(--cream);
+  border-radius: 8px;
 }
 .brew__sign {
   display: flex;
@@ -1121,7 +1139,7 @@
   justify-content: center;
   gap: 4px;
   min-height: 0;
-  padding: 10px 14px 12px;
+  padding: 9px 16px 11px;
   overflow: hidden;
   text-align: center;
 }
@@ -1129,68 +1147,22 @@
   background: var(--night);
   border-radius: 10px;
 }
-.brew__title {
-  color: #fff8e8;
-  font-size: 22px;
-  font-weight: 900;
-}
-.brew__topics {
+.brew__note {
   color: #e2c98a;
   font-size: 14px;
   font-weight: 700;
+  line-height: 1.2;
+}
+.brew__fact {
+  color: #f3ecdb;
+  font-size: 14px;
+  line-height: 1.24;
   text-wrap: balance;
+  animation: screen-in 0.5s ease both;
 }
-.brew__note {
-  color: #dfe6f5;
-  font-size: 15px;
-}
-/* паровозик загрузки бегает от края до края и каждый раз приезжает снова */
-.brew__track {
-  position: relative;
-  flex: 0 1 86px;
-  align-self: stretch;
-  min-height: 58px;
-  margin: 2px -6px;
-  overflow: hidden;
-  mask-image: linear-gradient(90deg, transparent, #000 12% 88%, transparent);
-}
-.brew__rails {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 12px;
-  border-radius: 4px;
-  background:
-    linear-gradient(#6b4a2a, #6b4a2a) 0 3px / 100% 2.5px no-repeat,
-    linear-gradient(#6b4a2a, #6b4a2a) 0 8px / 100% 2.5px no-repeat,
-    linear-gradient(#f0d8a8, #d9b57e);
-}
-.brew__engine {
-  position: absolute;
-  bottom: 8px;
-  left: 0;
-  width: 100%;
-  height: 0;
-  animation: ride 5.2s linear infinite;
-}
-@keyframes ride {
-  from {
-    transform: translateX(-10%);
-  }
-  to {
-    transform: translateX(124%);
-  }
-}
-.brew__engine .loading__loco {
-  width: 66px;
-  height: 47px;
-}
-.brew__engine .loading__puff {
-  left: -24px;
-  bottom: 41px;
-  width: 12px;
-  height: 12px;
+.brew__fact [lang='de'] {
+  color: #fff;
+  font-weight: 700;
 }
 .brew__buttons {
   display: flex;
@@ -1203,11 +1175,37 @@
   padding: 0 14px 3px;
 }
 .is-compact .brew__board {
-  gap: 7px;
-  padding: 13px 13px 14px;
+  gap: 6px;
+  padding: 11px 11px 12px;
 }
 .is-compact .brew__title {
-  font-size: 19px;
+  height: 30px;
+  font-size: 15.5px;
+}
+.is-compact .brew__sign {
+  padding: 7px 13px 8px;
+}
+.is-compact .brew__note,
+.is-compact .brew__fact {
+  font-size: 13px;
+}
+.is-landscape:not(.is-compact) .brew__board {
+  gap: 14px;
+  padding: 22px 22px 24px;
+}
+.is-landscape:not(.is-compact) .brew__title {
+  height: 46px;
+  font-size: 20px;
+}
+.is-landscape:not(.is-compact) .brew__sign {
+  gap: 10px;
+}
+.is-landscape:not(.is-compact) .brew__note {
+  font-size: 17px;
+}
+.is-landscape:not(.is-compact) .brew__fact {
+  font-size: 18px;
+  line-height: 1.35;
 }
 
 /* карточки: пауза, настройки */
@@ -1331,6 +1329,463 @@
   outline-offset: 2px;
   box-shadow: 0 0 0 6px rgba(43, 58, 85, 0.85);
   border-radius: 12px;
+}
+
+/* ── билет «Вопросы» в меню ── */
+.ticket {
+  display: flex;
+  align-items: center;
+  flex: 0 1 312px;
+  min-width: 0;
+  height: 54px;
+  color: var(--ink);
+  text-align: left;
+  transition: transform 0.08s ease;
+}
+.ticket:not(.has-skin) {
+  background: var(--cream);
+  border-radius: 6px;
+}
+.ticket:active {
+  transform: translateY(3px) rotate(-0.4deg);
+}
+.ticket__stub {
+  display: grid;
+  place-items: center;
+  flex: 0 0 53px;
+  padding-left: 8px;
+}
+.ticket__loco {
+  width: 39px;
+  height: 28px;
+}
+@media (hover: hover) {
+  .ticket:hover .loading__wheel {
+    animation: roll 1.1s linear infinite;
+  }
+}
+.ticket__text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  padding: 0 20px 0 12px;
+  line-height: 1.16;
+}
+.ticket__what {
+  color: #3f5f9c;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.ticket__topics {
+  display: flex;
+  gap: 5px;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+/* названия тем могут не поместиться, а «и ещё 3» видно всегда */
+.ticket__topics > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ticket__topics > :nth-child(2) {
+  flex: none;
+  color: var(--ink-soft);
+}
+
+/* ── выбор вопросов: состав из тем и комод с ярлычками ── */
+.topics {
+  justify-content: center;
+}
+.topics__card {
+  gap: 12px;
+  width: min(100%, 540px);
+  max-height: 100%;
+  padding: 22px 21px 22px;
+}
+.topics__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  gap: 12px;
+  padding-left: 4px;
+}
+.topics__head .round-button {
+  width: 44px;
+  height: 44px;
+}
+.topics__level {
+  display: grid;
+  flex: none;
+  gap: 5px;
+  padding: 0 4px;
+}
+.topics__level .row__note {
+  display: inline;
+  margin-left: 8px;
+  font-size: 14px;
+}
+.topics__level .choice {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+}
+.topics__level .choice button {
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 4px 3px;
+  font-size: 17px;
+}
+/* список листается, а состав, уровень и кнопки всегда на виду */
+.topics__scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  margin: 0 -6px;
+  padding: 4px 10px 16px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(106, 69, 42, 0.55) transparent;
+  mask-image: linear-gradient(transparent, #000 8px calc(100% - 20px), transparent);
+}
+.topics__list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.topics__count {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+}
+.topics__count:not(:first-child) {
+  margin-top: 8px;
+}
+.topics__more {
+  display: grid;
+  gap: 8px;
+}
+.row.is-locked {
+  opacity: 0.55;
+}
+.topics__note {
+  flex: none;
+  padding: 7px 12px 8px;
+  border-radius: 8px;
+  background: rgba(122, 84, 50, 0.13);
+  box-shadow: inset 0 1px 2px rgba(60, 34, 14, 0.22);
+  color: #54341d;
+  font-size: 13px;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+.topics__foot {
+  display: flex;
+  flex: none;
+  gap: 10px;
+}
+.topics__foot .btn {
+  flex: 1 1 auto;
+  min-height: 52px;
+  padding: 0 14px 4px;
+  font-size: 17px;
+}
+.btn:disabled {
+  opacity: 0.5;
+}
+.btn:disabled:active {
+  transform: none;
+}
+
+/* ящичек: ярлык в латунной рамке, внутри зелёный фетр */
+.drawer__front {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 46px;
+  padding: 0 44px 1px 24px;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+  text-align: left;
+  transition: transform 0.12s ease;
+}
+.drawer__front:not(.has-skin) {
+  background: #d9b27c;
+  border-radius: 8px;
+}
+.drawer__front:active {
+  transform: translateY(2px);
+}
+.drawer__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drawer__count {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: linear-gradient(#5f86cc, #43659f);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 1px 2px rgba(40, 24, 10, 0.4);
+  color: #fffaf0;
+  font-size: 14px;
+}
+.drawer__inside {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin: 0 7px;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.26s cubic-bezier(0.3, 0, 0.2, 1),
+    opacity 0.2s ease;
+}
+.drawer.is-open .drawer__inside {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.drawer__felt {
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 0 0 8px 8px;
+  background:
+    repeating-linear-gradient(58deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(-32deg, rgba(0, 0, 0, 0.05) 0 1px, transparent 1px 4px),
+    linear-gradient(#2c5a31, #37703b 40%);
+  box-shadow:
+    inset 0 7px 9px -4px rgba(8, 22, 8, 0.7),
+    inset 5px 0 0 #b98550,
+    inset -5px 0 0 #a87443,
+    inset 0 -5px 0 #b98550;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 13px 14px 14px;
+}
+.chips + .drawer__note {
+  margin-top: -5px;
+}
+.drawer__note {
+  padding: 0 16px 14px;
+  color: #dcecd4;
+  font-size: 13px;
+  line-height: 1.3;
+  text-shadow: 0 1px 1px rgba(8, 22, 8, 0.5);
+}
+.drawer__note + .chips {
+  padding-top: 0;
+}
+/* ярлычок темы: берёзовая дощечка, выбранная — под синей эмалью */
+.chip {
+  min-height: 36px;
+  padding: 5px 12px 7px;
+  border-radius: 9px;
+  background:
+    repeating-linear-gradient(178.6deg, rgba(150, 104, 56, 0.12) 0 1px, transparent 1px 6px),
+    linear-gradient(#fbf0d8, #e8d2a6);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 253, 244, 0.95),
+    inset 0 -2px 0 rgba(150, 104, 56, 0.38),
+    0 2px 4px rgba(6, 18, 6, 0.5);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: left;
+  transition:
+    transform 0.08s ease,
+    opacity 0.15s ease;
+}
+.chip:active:not(:disabled) {
+  transform: translateY(2px);
+}
+.chip:disabled {
+  opacity: 0.5;
+}
+.chip[aria-pressed='true'],
+.chip[aria-checked='true'] {
+  background: linear-gradient(#6d92d6, #4a6fb3 46%, #40619c);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -2px 0 rgba(20, 34, 72, 0.4),
+    0 2px 4px rgba(6, 18, 6, 0.5);
+  color: #fffaf0;
+  text-shadow: 0 1px 1px rgba(16, 26, 56, 0.6);
+}
+
+/* диорама: фанерный задник, рельсы и состав */
+.diorama {
+  position: relative;
+  flex: none;
+  height: calc(var(--tall) + 30px);
+}
+.diorama__view {
+  position: absolute;
+  inset: 3px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: linear-gradient(#cfe6ee 55%, #8fb58d 56%);
+}
+.diorama__back {
+  position: absolute !important;
+  inset: 0;
+}
+.diorama__back > .skin--shade {
+  display: none;
+}
+.diorama__far {
+  position: absolute;
+  bottom: 37px;
+  width: 0;
+  height: 0;
+  opacity: 0.92;
+}
+.diorama__far .toy,
+.rake .toy {
+  position: absolute;
+}
+.diorama__far .toy {
+  filter: saturate(0.8) brightness(1.08) drop-shadow(3px 2px 2px rgba(20, 40, 24, 0.4));
+}
+.diorama__frame {
+  position: absolute !important;
+  inset: 0;
+  pointer-events: none;
+}
+.diorama__strip {
+  position: absolute;
+  inset: 0;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+.diorama__strip::-webkit-scrollbar {
+  display: none;
+}
+.rake {
+  position: absolute;
+  bottom: 17px;
+  left: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 0 14px 0 13px;
+}
+.rake__loco,
+.wagon {
+  position: relative;
+  flex: none;
+  height: var(--tall);
+}
+.rake__loco {
+  width: var(--loco);
+}
+.wagon {
+  width: var(--long);
+}
+.rake__loco > .toy,
+.wagon > .toy {
+  filter: drop-shadow(3px 3px 2px rgba(30, 34, 16, 0.38));
+}
+.rake__wheel {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.wagon__label {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 3px;
+  background: linear-gradient(#fdf6e4, #f0e2c2);
+  box-shadow:
+    inset 0 1px 2px rgba(120, 82, 40, 0.35),
+    0 1px 0 rgba(255, 255, 255, 0.25);
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.05;
+  text-align: center;
+  text-wrap: balance;
+  hyphens: auto;
+}
+.wagon__drop {
+  position: absolute;
+  top: calc(var(--tall) * 0.36);
+  right: -1px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: linear-gradient(#fdf6e4, #e6d2a8);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 3px rgba(30, 18, 8, 0.6);
+  color: #7a3a24;
+}
+.wagon__drop .icon {
+  width: 11px;
+  height: 11px;
+  filter: none;
+}
+.rake__spare {
+  display: grid;
+  place-items: center;
+  align-self: flex-end;
+  width: 172px;
+  height: calc(var(--tall) * 0.5);
+  margin: 0 0 8px 10px;
+  padding: 0 14px;
+  border: 2px dashed rgba(56, 33, 15, 0.5);
+  border-radius: 9px;
+  background: rgba(253, 246, 228, 0.72);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+}
+.rake__puff {
+  position: absolute;
+  left: calc(var(--loco) * 0.16);
+  bottom: calc(var(--tall) * 0.86);
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #fff, #f1ece2 70%);
+  box-shadow: 0 2px 4px rgba(60, 60, 50, 0.22);
+  opacity: 0;
+  animation: smoke 2.7s ease-out infinite;
+}
+@keyframes smoke {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  16% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(26px, -30px) scale(2);
+  }
 }
 
 /* подсказка машиниста: встаёт на место вопроса, поле остаётся открытым */
@@ -1658,7 +2113,7 @@
   height: 60px;
   filter: drop-shadow(3px 4px 3px rgba(50, 26, 12, 0.45));
 }
-.loading__wheel {
+.loading__loco .loading__wheel {
   animation: roll 1.1s linear infinite;
 }
 @keyframes roll {
@@ -1885,7 +2340,7 @@
 }
 
 .is-compact .question.is-task .question__sign {
-  padding: 5px 13px 6px;
+  padding: 9px 13px;
 }
 .train.is-compact .question.is-task .question__options {
   --row: 5px;
@@ -1901,7 +2356,84 @@
   gap: 6px;
 }
 
+.is-compact .topics__card {
+  gap: 9px;
+  padding: 17px 17px 18px;
+}
+.is-compact .topics__head .card__title {
+  font-size: 22px;
+}
+.is-compact .topics__level .choice button {
+  min-height: 38px;
+}
+.is-compact .topics__foot .btn {
+  min-height: 46px;
+  padding: 0 10px 3px;
+  font-size: 16px;
+}
+
 /* ландшафт */
+.is-landscape .ticket {
+  flex-basis: 300px;
+}
+.is-landscape .menu__buttons {
+  flex-wrap: nowrap;
+}
+/* в ширину — два столбца: слева состав и главное, справа комод */
+.is-landscape .topics__card {
+  display: grid;
+  grid-template:
+    'head list' auto 'train list' auto 'level list' auto 'note list' 1fr 'foot list' auto / minmax(0, 1fr)
+    minmax(0, 1fr);
+  gap: 13px 24px;
+  width: min(100%, 1080px);
+  height: min(100%, 680px);
+}
+.is-landscape .topics__head {
+  grid-area: head;
+}
+.is-landscape .diorama {
+  grid-area: train;
+}
+.is-landscape .topics__level {
+  grid-area: level;
+}
+.is-landscape .topics__scroll {
+  grid-area: list;
+}
+.is-landscape .topics__note {
+  grid-area: note;
+  align-self: start;
+}
+.is-landscape .topics__foot {
+  grid-area: foot;
+}
+.is-landscape.is-compact .topics__card {
+  gap: 7px 18px;
+}
+/* есть куда — переключатели переезжают под уровень, справа остаётся только комод */
+.is-landscape:not(.is-compact) .topics__card {
+  grid-template-areas: 'head list' 'train list' 'level list' 'more list' 'note list' 'foot list';
+  grid-template-rows: auto auto auto auto 1fr auto;
+  gap: 16px 26px;
+}
+.is-landscape:not(.is-compact) .topics__scroll {
+  display: contents;
+}
+.is-landscape:not(.is-compact) .topics__more {
+  grid-area: more;
+  padding: 0 4px;
+}
+.is-landscape:not(.is-compact) .topics__list {
+  grid-area: list;
+  margin: 0 -6px;
+  padding: 6px 10px 18px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(106, 69, 42, 0.55) transparent;
+  mask-image: linear-gradient(transparent, #000 8px calc(100% - 20px), transparent);
+}
 .is-landscape .question {
   padding: 22px 22px 24px;
   gap: 14px;

@@ -179,7 +179,10 @@ import {
   SCENERY,
   WAGONS,
   hornMesh,
+  driverWheelMesh,
+  pilotWheelMesh,
   profileLocoMesh,
+  rodMesh,
   wagonMesh,
   wagonWheelMesh,
 } from '../src/art/recipes/topics';
@@ -187,6 +190,9 @@ import { SIDE_CAMERA } from '../src/shared/toy3d/engine';
 const side = { camera: SIDE_CAMERA };
 sets.topics = () => [
   { mesh: profileLocoMesh(), ...side },
+  { mesh: driverWheelMesh(), ...side },
+  { mesh: pilotWheelMesh(), ...side },
+  { mesh: rodMesh(), ...side },
   ...WAGONS.map((_, i) => ({ mesh: wagonMesh(i), ...side })),
   { mesh: wagonWheelMesh(), ...side },
   { mesh: hornMesh(), ...side, ppu: 260 },

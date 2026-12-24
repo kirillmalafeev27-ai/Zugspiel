@@ -52,6 +52,8 @@ export interface AiOptions {
 }
 
 const textOf = (q: Question): string => q.audioText ?? q.prompt;
+/** «nach Hamburg ___ .» → «nach Hamburg ___.»: после пропуска модель часто ставит лишний пробел */
+const tidy = (text: string): string => text.replace(/(_{2,})\s+(?=[.,!?;:…])/g, '$1');
 
 /**
  * Вопросы от ИИ: задания приходят блоками по теме, лежат в её очереди, а темы чередуются. Очередь
@@ -260,7 +262,7 @@ export class AiQuestionProvider implements TopicQuestions {
     if (!display || !text) return null;
     return {
       id,
-      prompt: display,
+      prompt: tidy(display),
       // материал по-немецки; у заданий на перевод из своих наборов — русская фраза
       promptLang: r.displayLang === 'ru' ? 'ru' : 'de',
       instruction: text,

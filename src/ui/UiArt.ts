@@ -9,7 +9,17 @@ import {
   personPictureMesh,
   starMesh,
 } from '../art/recipes/ui';
-import { SCENERY, WAGONS, hornMesh, profileLocoMesh, wagonMesh, wagonWheelMesh } from '../art/recipes/topics';
+import {
+  SCENERY,
+  WAGONS,
+  driverWheelMesh,
+  hornMesh,
+  pilotWheelMesh,
+  profileLocoMesh,
+  rodMesh,
+  wagonMesh,
+  wagonWheelMesh,
+} from '../art/recipes/topics';
 import { trackMesh } from '../art/recipes/track';
 import { glyphs } from '../art/glyphs';
 import { allPieces } from '../art/manifest';
@@ -88,6 +98,10 @@ export class UiArt {
 
   has(key: string): boolean {
     return this.tiles.has(key);
+  }
+  /** Сколько CSS-пикселей в единице модели у испечённой картинки */
+  cssOf(key: string): number {
+    return this.tiles.get(key)?.css ?? 1;
   }
 
   /** Канва с предметом. Начало координат модели — в dataset.ox / dataset.oy (CSS px). */
@@ -200,6 +214,9 @@ export class UiArt {
     });
     return this.prepare([
       side('loco', profileLocoMesh),
+      side('driver', driverWheelMesh),
+      side('pilot', pilotWheelMesh),
+      side('rod', rodMesh),
       side('wheel', wagonWheelMesh),
       ...WAGONS.map((_, i) => side(`wagon${i}`, () => wagonMesh(i))),
       ...Object.entries(SCENERY).map(([key, mesh]) => side(key, mesh)),
