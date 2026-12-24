@@ -3,6 +3,7 @@ import { randInt, shuffle, type Rng } from '../../core/rng';
 import { mix } from './LocalBankProvider';
 import { QuizOffline, type QuizApi } from './quizApi';
 import { isVocabTopic, type QuizConfig } from './topics';
+import { typeset } from './typeset';
 import type { Question, QuestionKind, QuestionProvider } from './types';
 
 /** Источник, которому игрок сам выбирает темы */
@@ -24,6 +25,12 @@ export const hasTopics = (p: QuestionProvider): p is TopicQuestions =>
   typeof (p as Partial<TopicQuestions>).setRound === 'function' &&
   'api' in p;
 
+/** Готовое задание и его текст в том виде, в каком он пришёл: по нему генератор узнаёт повтор */
+interface Task {
+  q: Question;
+  source: string;
+}
+
 /** Одна тема — одна очередь заданий */
 interface Stream {
   key: string;
@@ -32,7 +39,7 @@ interface Stream {
   wortstellung: boolean;
   /** свой набор слов: он готов и без модели */
   vocab: boolean;
-  pool: Question[];
+  pool: Task[];
   busy: boolean;
   failures: number;
   retryAt: number;
@@ -50,10 +57,6 @@ export interface AiOptions {
   /** меньше терпения — для тестов */
   patience?: { firstMs?: number; nextMs?: number };
 }
-
-const textOf = (q: Question): string => q.audioText ?? q.prompt;
-/** «nach Hamburg ___ .» → «nach Hamburg ___.»: после пропуска модель часто ставит лишний пробел */
-const tidy = (text: string): string => text.replace(/(_{2,})\s+(?=[.,!?;:…])/g, '$1');
 
 /**
  * Вопросы от ИИ: задания приходят блоками по теме, лежат в её очереди, а темы чередуются. Очередь
@@ -142,12 +145,12 @@ export class AiQuestionProvider implements TopicQuestions {
     const n = this.streams.length;
     for (let i = 0; i < n; i++) {
       const s = this.streams[(this.cursor + i) % n]!;
-      const q = s.pool.shift();
-      if (!q) continue;
+      const task = s.pool.shift();
+      if (!task) continue;
       this.cursor = (this.cursor + i + 1) % n;
-      s.used = [...s.used, textOf(q)].slice(-balance.ai.excludeLast);
+      s.used = [...s.used, task.source].slice(-balance.ai.excludeLast);
       this.pump();
-      return this.serve(q);
+      return this.serve(task.q);
     }
     return null;
   }
@@ -211,10 +214,10 @@ export class AiQuestionProvider implements TopicQuestions {
         isWortstellung: s.wortstellung,
         count: batch,
         // и показанные, и те, что ещё ждут в очереди
-        exclude: [...s.used, ...s.pool.map(textOf)],
+        exclude: [...s.used, ...s.pool.map((t) => t.source)],
       });
       if (epoch !== this.epoch) return;
-      const got = raw.map((r) => this.read(r, s)).filter((q) => q !== null);
+      const got = raw.map((r) => this.read(r, s)).filter((t) => t !== null);
       if (!got.length) throw new Error('Пришёл пустой блок заданий');
       s.pool.push(...shuffle(this.rng, got));
       s.failures = 0;
@@ -232,7 +235,7 @@ export class AiQuestionProvider implements TopicQuestions {
   }
 
   /** Задание из ответа → вопрос серии. Ответу не доверяем: форма проверяется */
-  private read(raw: unknown, s: Stream): Question | null {
+  private read(raw: unknown, s: Stream): Task | null {
     if (typeof raw !== 'object' || raw === null) return null;
     const r = raw as Record<string, unknown>;
     const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
@@ -247,31 +250,34 @@ export class AiQuestionProvider implements TopicQuestions {
     if (s.kind === 'audio') {
       const audioText = str(r.audioText);
       if (!audioText || !text) return null;
-      return {
+      const q: Question = {
         id,
-        prompt: display || text,
+        prompt: typeset(display || text, 'ru'),
         promptLang: 'ru',
-        instruction: text,
-        options,
+        instruction: typeset(text, 'ru'),
+        options: options.map((o) => typeset(o, 'ru')),
         optionsLang: 'ru',
         correctIndex,
         format: 'audio',
         audioText,
       };
+      return { q, source: audioText };
     }
     if (!display || !text) return null;
-    return {
+    // материал по-немецки; у заданий на перевод из своих наборов — русская фраза
+    const promptLang = r.displayLang === 'ru' ? 'ru' : 'de';
+    const q: Question = {
       id,
-      prompt: tidy(display),
-      // материал по-немецки; у заданий на перевод из своих наборов — русская фраза
-      promptLang: r.displayLang === 'ru' ? 'ru' : 'de',
-      instruction: text,
-      options,
+      prompt: typeset(display, promptLang),
+      promptLang,
+      instruction: typeset(text, 'ru'),
+      options: options.map((o) => typeset(o, 'de')),
       optionsLang: 'de',
       correctIndex,
       ...(str(r.format) ? { format: str(r.format) } : {}),
       ...(s.topic ? { topic: s.topic } : {}),
     };
+    return { q, source: display };
   }
 }
 

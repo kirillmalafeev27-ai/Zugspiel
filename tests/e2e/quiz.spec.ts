@@ -11,6 +11,7 @@ import {
   showQuestion,
   snapshot,
   spills,
+  watchSign,
 } from './helpers';
 import { FORMATS, HARD, LISTENING } from './tasks';
 
@@ -96,8 +97,9 @@ test('первое «Играть» предлагает темы: они еду
   ]);
   // ответ встаёт в пропуск, и кусок ложится, как всегда
   await aim(page);
+  const shown = await watchSign(page);
   await answer(page, true);
-  await expect(page.locator('.gap--filled')).toHaveText('fährt');
+  await expect.poll(shown).toContainEqual(expect.objectContaining({ filled: ['fährt'] }));
   await expect.poll(async () => (await snapshot(page)).laid).toBe(1);
 
   // выбор запомнился: в меню — билет с темами
@@ -229,8 +231,10 @@ test('аудирование: фраза звучит, а текстом вид�
   await page.keyboard.press('l');
   await expect.poll(heard).toBe(3);
   await aim(page);
+  const shown = await watchSign(page);
   await answer(page, true);
-  await expect(page.locator('.question__prompt')).toHaveText(/^Der Zug Nummer \d+ fährt heute später ab\.$/);
+  const phrase = /^Der Zug Nummer \d+ fährt heute später ab\.$/;
+  await expect.poll(shown).toContainEqual({ text: expect.stringMatching(phrase), filled: [] });
   expect(errors).toEqual([]);
 });
 

@@ -293,6 +293,31 @@ describe('вопросы от ИИ', () => {
     expect(await p.next()).toMatchObject({ promptLang: 'ru', optionsLang: 'de', format: 'uebersetzung' });
   });
 
+  it('кавычки — по правилам языка, а генератору возвращается его собственный текст', async () => {
+    const raw = 'Verbinde: "Der Zug hält." + „Anna steigt (1) ___ ."';
+    const bodies: Body[] = [];
+    let n = 0;
+    const one = ((_: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)) as Body);
+      const options = ['Anna sagt: "Ja."', 'b', 'c', 'd'];
+      const task = {
+        text: 'Поставь глагол "steigen".',
+        display: n++ ? `Satz ${n}` : raw,
+        options,
+        correct: 0,
+      };
+      return Promise.resolve(Response.json({ questions: [task] }));
+    }) as typeof fetch;
+    const p = provider(over(one));
+    p.configure({ ...B1, grammarTopics: ['Dativ'] });
+    const q = await p.next();
+    expect(q.prompt).toBe('Verbinde: „Der Zug hält.“ + „Anna steigt (1) ___.“');
+    expect(q.instruction).toBe('Поставь глагол «steigen».');
+    expect(q.options[q.correctIndex]).toBe('Anna sagt: „Ja.“');
+    await vi.waitFor(() => expect(bodies.length).toBeGreaterThan(1));
+    expect(bodies.at(-1)!.exclude).toContain(raw);
+  });
+
   it('битые задания отбрасываются, номер верного варианта не съезжает', async () => {
     const good = { text: 'Выбери', display: 'gut', options: ['a', 'b', 'c', 'd'], correct: 2 };
     const broken = (() =>

@@ -1,6 +1,7 @@
 /** Задания генератора для сквозных тестов: по образцу на каждый формат и трудные случаи для вёрстки */
 import { EXERCISE_FORMATS } from '../../server/generation/exerciseFormats';
 import type { Question } from '../../src/shared/questions/types';
+import { typeset } from '../../src/shared/questions/typeset';
 
 const task = (id: string, q: Partial<Question> & { prompt: string; options: string[] }): Question => ({
   id,
@@ -10,6 +11,7 @@ const task = (id: string, q: Partial<Question> & { prompt: string; options: stri
   instruction: 'Выбери правильный вариант.',
   format: id,
   ...q,
+  prompt: typeset(q.prompt, q.promptLang ?? 'de'),
 });
 
 /** Девять форматов — примеры из самих промптов: ровно такие задания и просят у модели */

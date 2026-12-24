@@ -195,6 +195,22 @@ export async function answer(page: Page, right: boolean): Promise<void> {
   await page.locator('.bar').nth(i).click();
 }
 
+/**
+ * Всё, что успела показать доска задания, по порядку. Верный ответ виден 150 мс, дальше уже новый
+ * вопрос: опросом страницы его не застать. Вернёт функцию, которая читает накопленное.
+ */
+export async function watchSign(page: Page): Promise<() => Promise<{ text: string; filled: string[] }[]>> {
+  await page.evaluate(() => {
+    const prompt = document.querySelector<HTMLElement>('.question__prompt')!;
+    const seen = ((window as unknown as { seen: unknown[] }).seen = [] as unknown[]);
+    new MutationObserver(() => {
+      const filled = [...prompt.querySelectorAll('.gap--filled')].map((g) => g.textContent);
+      if (!prompt.hidden && prompt.textContent) seen.push({ text: prompt.textContent, filled });
+    }).observe(prompt, { attributes: true, childList: true, characterData: true, subtree: true });
+  });
+  return () => page.evaluate(() => (window as unknown as { seen: never[] }).seen);
+}
+
 /** Ход внимательного игрока: выбрать клетку и положение кликами. false — ходить больше некуда */
 export async function aim(page: Page): Promise<boolean> {
   const move = await page.evaluate(() => window.__dev.botMove(window.__train.round!.state, 'careful'));
