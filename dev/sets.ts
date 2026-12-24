@@ -175,3 +175,28 @@ sets.ui2 = () => [
   { mesh: personPictureMesh(1), camera: FRONT_CAMERA },
   { mesh: knobMesh(), ...flat },
 ];
+import {
+  SCENERY,
+  WAGONS,
+  hornMesh,
+  profileLocoMesh,
+  wagonMesh,
+  wagonWheelMesh,
+} from '../src/art/recipes/topics';
+import { SIDE_CAMERA } from '../src/shared/toy3d/engine';
+const side = { camera: SIDE_CAMERA };
+sets.topics = () => [
+  { mesh: profileLocoMesh(), ...side },
+  ...WAGONS.map((_, i) => ({ mesh: wagonMesh(i), ...side })),
+  { mesh: wagonWheelMesh(), ...side },
+  { mesh: hornMesh(), ...side, ppu: 260 },
+  { mesh: hornMesh(), camera: FRONT_CAMERA, ppu: 260 },
+  ...Object.values(SCENERY).map((f) => ({ mesh: f(), ...side })),
+];
+sets.ui3 = () => [
+  { mesh: skinMesh('drawer', 5, 0.72), ...flat },
+  { mesh: skinMesh('ticket', 4.7, 0.84), ...flat },
+  { mesh: skinMesh('window', 5.4, 1.6), ...flat },
+  { mesh: skinMesh('meadow', 5.2, 2.1), ...flat },
+  { mesh: skinMesh('meadow', 7, 2.1), ...flat },
+];

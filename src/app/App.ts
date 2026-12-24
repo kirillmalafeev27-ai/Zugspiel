@@ -14,18 +14,18 @@ import { ru } from '../i18n/ru';
 import { sfx } from '../i18n/sfx.de';
 import { menuLevel } from '../render/menuLevel';
 import type { CssRect, SceneLook } from '../scenes/GameScene';
-import { layoutFor, readInsets, type ScreenLayout } from '../shared/layout';
-import { PaceTracker } from '../shared/pace';
+import { layoutFor, readInsets, type FieldSpan, type ScreenLayout } from '../shared/layout';
 import { QualityWatch } from '../shared/quality';
 import { QuestionPanel, type Answer } from '../shared/QuestionPanel';
-import { QuestionFeed } from '../shared/questions/QuestionFeed';
-import type { QuestionProvider } from '../shared/questions/types';
+import { Speaker } from '../shared/questions/speech';
+import { kindOf, type QuestionProvider } from '../shared/questions/types';
 import { localStorageWith, type Storage } from '../shared/storage';
 import { GROUND_Y, ToyEngine } from '../shared/toy3d/engine';
 import { Curtain } from '../ui/Curtain';
 import { button, el, icon } from '../ui/dom';
 import type { Loading } from '../ui/Loading';
 import { QueueWidget } from '../ui/QueueWidget';
+import { brewScreen } from '../ui/screens/brew';
 import { lessonScreen } from '../ui/screens/lesson';
 import { introScreen, levelsScreen, menuScreen } from '../ui/screens/menu';
 import { errorScreen, pauseScreen } from '../ui/screens/pause';
@@ -37,6 +37,7 @@ import { Twinkle } from '../ui/Twinkle';
 import { UiArt } from '../ui/UiArt';
 import { dueLesson, type Lesson } from './lessons';
 import { Progress, type Outcome, type Stars } from './progress';
+import { Quiz } from './Quiz';
 import { SettingsStore, type Settings } from './settings';
 import { Stage, type StageSize } from './Stage';
 
@@ -69,10 +70,10 @@ const PHOTO_ASPECT = 5 / 3;
 export class App {
   readonly settings: SettingsStore;
   readonly progress: Progress;
-  readonly pace: PaceTracker;
+  readonly quiz: Quiz;
   readonly sound = new TrainSound();
   readonly quality = new QualityWatch(() => this.settings.setForSession({ quality: 'low' }));
-  private readonly feed: QuestionFeed;
+  private readonly speaker: Speaker;
   private readonly host: ScreenHost;
   readonly panel: QuestionPanel;
   private readonly hud: QueueWidget;
@@ -94,6 +95,14 @@ export class App {
   private asking = 0;
   /** верный ответ ждёт клетку: следующий вопрос — после действия */
   private holding = false;
+  /** раунд рассчитан на задания генератора: панель крупнее, единица времени длиннее */
+  private tasks = false;
+  /** камера долетела до поля */
+  private landed = false;
+  /** первый вопрос раунда на месте (или стало ясно, что его не будет) */
+  private served = false;
+  /** для какой раскладки доски под варианты уже испечены */
+  private panelFor = '';
   private cursor: Cell | null = null;
   private lessonAt = Infinity;
   /** окно потеряло фокус и его ещё не вернули */
@@ -116,9 +125,14 @@ export class App {
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     this.settings = new SettingsStore(own, { reducedMotion: () => motion.matches });
     this.progress = new Progress(own);
-    // темп общий для всей серии: другие игры читают тот же ключ
-    this.pace = new PaceTracker(options.storage ?? localStorageWith(''));
-    this.feed = new QuestionFeed(options.questions);
+    // темп общий для всей серии: другие игры читают те же ключи
+    this.quiz = new Quiz(options.questions, own, options.storage ?? localStorageWith(''));
+    this.speaker = new Speaker(this.quiz.topics?.api ?? {}, this.sound.mixer, () =>
+      this.settings.now.muted ? 0 : 1,
+    );
+    this.quiz.feed.onLoad = (q) => {
+      if (q.audioText) this.speaker.prepare(q.audioText);
+    };
 
     this.panel = new QuestionPanel(
       {
@@ -127,9 +141,16 @@ export class App {
         correct: ru.question.correct,
         wrong: ru.question.wrong,
         wait: ru.ready,
+        listen: ru.question.listen,
+        read: ru.question.read,
       },
       (a) => this.onAnswer(a),
     );
+    this.panel.onListen = () => void this.say();
+    this.speaker.onSpeaking = (on) => {
+      this.sound.speaking(on);
+      this.panel.setSpeaking(on);
+    };
     this.hud = new QueueWidget({
       clear: () => this.clearIntent(),
       crate: () => this.toggleCrate(),
@@ -170,6 +191,9 @@ export class App {
     if (!engine) return this.fail(ru.error.webgl);
     step(0.04);
 
+    // темы выбраны в прошлый раз — раскладка сразу под длинные задания
+    this.tasks = this.quiz.topics?.expects === 'task';
+    this.panel.setTasks(this.tasks);
     const size = this.measure();
     this.stage = await Stage.create(this.stageBox, engine, size, this.low);
     if (this.dead) return this.stage.destroy();
@@ -213,10 +237,7 @@ export class App {
       () => art.oops(sfx[this.settings.now.words].hoppla),
       () => this.curtain.prepare(stage.engine, Math.min(10, art.samples)),
       () => skins.dress(this.hud.root),
-      ...this.panel.variants().map((set) => () => {
-        set();
-        return skins.dress(this.panel.root);
-      }),
+      ...this.panelJobs(),
     ];
     for (const [i, job] of jobs.entries()) {
       await job();
@@ -224,6 +245,26 @@ export class App {
       await new Promise((r) => setTimeout(r));
     }
     this.panel.wait('');
+  }
+
+  /** Доски под все раскладки вариантов: в раунде они меняются с каждым вопросом */
+  private panelJobs(): (() => Promise<void>)[] {
+    const { question: q } = this.layout;
+    const key = `${this.tasks}:${Math.round(q.w)}x${Math.round(q.h)}`;
+    if (key === this.panelFor) return [];
+    this.panelFor = key;
+    return this.panel.variants().map((set) => async () => {
+      set();
+      await this.skins?.dress(this.panel.root);
+    });
+  }
+
+  /** Длинным заданиям — своя раскладка: панель крупнее, поле чуть мельче. Меняется под паром. */
+  private async reshape(tasks: boolean): Promise<void> {
+    this.tasks = tasks;
+    this.panel.setTasks(tasks);
+    this.stage?.setSize(this.measure(), this.low);
+    for (const job of this.panelJobs()) await job();
   }
 
   private async bakeHud(): Promise<void> {
@@ -268,18 +309,32 @@ export class App {
     return { w: this.root.clientWidth, h: this.root.clientHeight };
   }
 
-  /** Посчитать места панелей и расставить DOM */
-  private measure(): StageSize {
+  /** Места панелей и поля при нынешних размерах */
+  private plan(): ScreenLayout {
     const { w, h } = this.box;
     const { cols, rows } = balance.field;
     const v = balance.view;
-    const aspect = (c: number, r: number): number =>
-      ((r + 0.4) * GROUND_Y + v.headCells + v.footCells) / (c + 0.4 + v.sideCells * 2);
+    const span = (c: number, r: number): FieldSpan => ({
+      w: c + 0.4 + v.sideCells * 2,
+      h: (r + 0.4) * GROUND_Y + v.headCells + v.footCells,
+    });
+    const old = this.layout as ScreenLayout | undefined;
+    // посреди раунда поле не переворачивается, даже если адресная строка телефона уехала
+    const keep = this.round && old && !old.landscape ? { wide: old.wide } : {};
+    return layoutFor(
+      w,
+      h,
+      readInsets(this.root),
+      { portrait: span(cols, rows), landscape: span(rows, cols) },
+      { task: this.tasks, ...keep },
+    );
+  }
+
+  /** Посчитать места панелей и расставить DOM */
+  private measure(): StageSize {
+    const { w, h } = this.box;
     const inset = readInsets(this.root);
-    const l = (this.layout = layoutFor(w, h, inset, {
-      portrait: aspect(cols, rows),
-      landscape: aspect(rows, cols),
-    }));
+    const l = (this.layout = this.plan());
     this.root.classList.toggle('is-landscape', l.landscape);
     this.root.classList.toggle('is-compact', l.compact);
     this.root.style.setProperty('--gap', `${l.gap}px`);
@@ -296,7 +351,7 @@ export class App {
     return {
       w,
       h,
-      landscape: l.landscape,
+      landscape: l.wide,
       field: l.field,
       menuField: { x: 2, y: top, w: w - 4, h: Math.max(120, h - top - bottom) },
     };
@@ -313,7 +368,8 @@ export class App {
     if (!this.stage || this.dead || this.mode === 'broken') return;
     const { w, h } = this.box;
     if (w < 40 || h < 40) return;
-    const turned = w / h >= balance.layout.landscapeRatio !== this.layout.landscape;
+    const next = this.plan();
+    const turned = next.wide !== this.layout.wide || next.landscape !== this.layout.landscape;
     // поворот — это другой мир: его показываем уже собранным, а пока поле стоит как стояло
     if (!turned) this.stage.setSize(this.measure(), this.low);
     clearTimeout(this.resizeTimer);
@@ -349,8 +405,8 @@ export class App {
       } else if (turned) this.rebuild();
       await this.bakeHud();
       await this.art?.title(this.titleSize);
-      await skins.dress(this.hud.root, this.panel.root);
       this.panel.fit();
+      await skins.dress(this.hud.root, this.panel.root);
       this.sync();
       this.refreshScreen();
     } finally {
@@ -504,12 +560,14 @@ export class App {
       this.level = id;
       const config = levelById(id);
       const level = generateLevel(config, this.options.test?.seed ?? Math.floor(Math.random() * 2 ** 31));
+      const kind = this.quiz.prepare();
       stage.scene.frozen = true;
+      await this.reshape(kind === 'task');
       await stage.bake(stage.need(level, this.settings.now.words, this.low));
       await art.results(this.starSize, 88);
       await art.lesson();
       if (this.dead) return;
-      const round = new Round(config, level, this.pace.pace);
+      const round = new Round(config, level, this.quiz.pace(kind));
       this.round = round;
       this.offRound = round.on((events, state) => this.onRound(events, state));
       this.mode = 'intro';
@@ -529,6 +587,12 @@ export class App {
           void this.host.show(introScreen(id, seconds, this.layout.field, { skip: () => this.skipIntro() })),
       );
       stage.scene.intro(balance.anim.introMs, () => this.los());
+      const ticket = this.asking;
+      void this.quiz.feed.prime().then(() => {
+        if (ticket !== this.asking) return;
+        this.served = true;
+        this.begin();
+      });
     } catch (e) {
       console.error(e);
       this.fail(ru.error.lost);
@@ -549,8 +613,19 @@ export class App {
   }
 
   private los(): void {
-    const { round, stage } = this;
-    if (this.mode !== 'intro' || !round || !stage) return;
+    if (this.mode !== 'intro') return;
+    this.landed = true;
+    this.begin();
+  }
+
+  /** Раунд начинается, когда камера долетела, а первый вопрос на месте: ожидание времени не стоит */
+  private begin(): void {
+    const { round, stage, quiz } = this;
+    if (this.mode !== 'intro' || !this.landed || !round || !stage) return;
+    if (!this.served) return this.later(balance.question.waitNoteMs, () => this.brew());
+    const kind = quiz.open();
+    // ждали заданий, а пришёл вопрос из банка: думать над ним недолго, и часы пойдут по его мерке
+    if ((kind === 'task') !== this.tasks) round.repace(quiz.pace(kind));
     this.mode = 'play';
     this.host.close();
     round.start();
@@ -561,11 +636,35 @@ export class App {
     if (document.hidden || this.away) this.pause();
   }
 
+  /** Первые задания ещё сочиняются: поле открыто, раунд ждёт */
+  private brew(): void {
+    if (this.mode !== 'intro' || !this.landed || this.served) return;
+    this.open(() => {
+      void this.host.show(
+        brewScreen(this.quizLabel, this.layout.question, {
+          bank: () => {
+            this.press();
+            this.quiz.skip();
+          },
+          menu: () => void this.toMenu(),
+        }),
+      );
+    });
+  }
+
+  /** Что выбрал игрок — одной строкой */
+  private get quizLabel(): string {
+    const { config } = this.quiz;
+    return config ? ru.quiz.summary(config) : ru.quiz.bank;
+  }
+
   private endRound(): void {
     this.offRound?.();
     this.offRound = null;
     this.round = null;
     this.asking++;
+    this.landed = this.served = false;
+    this.speaker.stop();
     this.finaleEnd = null;
     this.lessonAt = Infinity;
     this.timers.forEach(clearTimeout);
@@ -590,11 +689,15 @@ export class App {
     const { round } = this;
     if (!round || round.over) return;
     const ticket = ++this.asking;
+    const { feed } = this.quiz;
+    if (!feed.ready) this.hold(true);
     try {
-      const q = await this.feed.take();
+      const q = await feed.take();
       if (ticket !== this.asking || round !== this.round || round.over) return;
+      this.hold(false);
       this.panel.show(q);
       this.sync();
+      if (q.audioText) void this.say();
     } catch (e) {
       console.warn('Вопрос не загрузился', e);
       if (ticket !== this.asking || round !== this.round) return;
@@ -612,16 +715,50 @@ export class App {
     }
   }
 
+  /** Вопрос ещё в пути: часы раунда стоят сразу, а чуть позже об этом скажет и панель */
+  private hold(on: boolean): void {
+    const { round } = this;
+    if (!round || round.held === on) return;
+    round.advance();
+    round.held = on;
+    if (on)
+      this.later(balance.question.waitNoteMs, () => {
+        if (!round.held || round !== this.round) return;
+        this.panel.wait(ru.question.wait);
+        this.sync();
+        this.hush();
+      });
+    else this.hush();
+  }
+
+  /** Паровоз стоит — на паузе или в ожидании вопроса: переезд молчит */
+  private hush(): void {
+    const { round } = this;
+    this.sound.hold(!!round && (round.state.paused || round.held));
+  }
+
+  /** Произнести фразу задания. Услышать нельзя — она станет текстом, и вопрос останется честным */
+  private async say(): Promise<void> {
+    const { panel, speaker } = this;
+    const q = panel.current;
+    if (!q?.audioText) return;
+    const how = await speaker.speak(q.audioText);
+    if (panel.current !== q) return;
+    if (how === 'tap') panel.callToListen();
+    else if (how === 'silent') panel.reveal(speaker.mute);
+  }
+
   private onAnswer(a: Answer): void {
     const { round } = this;
     if (!round || round.over) return;
-    this.feed.report({ id: a.id, correct: a.correct, timeMs: a.timeMs });
-    this.pace.add(a.timeMs, a.correct);
+    this.speaker.stop();
+    this.quiz.answered(a.question, a);
     this.sound.play(a.correct ? 'right' : 'wrong');
     if (!a.correct && this.art?.has('oops')) this.panel.oops(this.art.picture('oops'));
     round.act({ type: 'ANSWER', correct: a.correct, timeMs: a.timeMs });
-    const { rightFlashMs, wrongFeedbackMs } = balance.question;
-    this.later(a.correct ? rightFlashMs : wrongFeedbackMs, () => this.next());
+    const { rightFlashMs, wrongFeedbackMs, wrongTaskMs } = balance.question;
+    const wrongMs = kindOf(a.question) === 'task' ? wrongTaskMs : wrongFeedbackMs;
+    this.later(a.correct ? rightFlashMs : wrongMs, () => this.next());
   }
 
   /** Следующий вопрос — сразу или, если ответ ждёт клетку, после действия */
@@ -779,7 +916,8 @@ export class App {
     if (!round || round.over) return;
     round.act({ type: on ? 'PAUSE' : 'RESUME' });
     this.panel.setPaused(on);
-    this.sound.hold(on);
+    this.hush();
+    if (on) this.speaker.stop();
   }
 
   pause(): void {
@@ -873,6 +1011,7 @@ export class App {
     if (!round || !stage || this.mode === 'finale') return;
     this.mode = 'finale';
     this.asking++;
+    this.speaker.stop();
     this.holding = false;
     this.steam.hidden = true;
     this.root.classList.add('is-finale');
@@ -976,6 +1115,7 @@ export class App {
   private onSettings(now: Settings, before: Settings): void {
     this.sound.set(now);
     this.applyMotion();
+    if (now.muted) this.speaker.stop();
     const { stage } = this;
     if (!stage) return;
     stage.scene.applyLook(this.look);
@@ -1052,7 +1192,8 @@ export class App {
     this.host.byKeyboard = true;
 
     const { current } = this.host;
-    if (current && this.mode !== 'intro') {
+    // пролёт камеры пропускает любая клавиша; когда он кончился, экран ожидания — обычный экран
+    if (current && (this.mode !== 'intro' || this.landed)) {
       this.host.trap(e);
       if (e.code === 'Escape' || (e.code === 'KeyP' && current.root.classList.contains('pause'))) {
         e.preventDefault();
@@ -1088,6 +1229,7 @@ export class App {
     else if (e.code === 'KeyR') this.rotate();
     else if (e.code === 'KeyX') this.toggleCrate();
     else if (e.code === 'KeyF') this.toggleSteam();
+    else if (e.code === 'KeyL') void this.say();
     else if (e.code === 'KeyP' || e.code === 'Escape') this.pause();
     else return;
     e.preventDefault();

@@ -11,6 +11,7 @@ import type { ToyEngine } from '../shared/toy3d/engine';
 export interface StageSize {
   w: number;
   h: number;
+  /** поле лежит на боку: паровоз едет слева направо */
   landscape: boolean;
   /** куда встаёт поле в раунде и в заставке меню */
   field: CssRect;

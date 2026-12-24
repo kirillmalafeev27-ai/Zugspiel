@@ -9,6 +9,7 @@ import {
   personPictureMesh,
   starMesh,
 } from '../art/recipes/ui';
+import { SCENERY, WAGONS, hornMesh, profileLocoMesh, wagonMesh, wagonWheelMesh } from '../art/recipes/topics';
 import { trackMesh } from '../art/recipes/track';
 import { glyphs } from '../art/glyphs';
 import { allPieces } from '../art/manifest';
@@ -18,6 +19,7 @@ import { ru } from '../i18n/ru';
 import {
   FIELD_CAMERA,
   FRONT_CAMERA,
+  SIDE_CAMERA,
   TOP_CAMERA,
   WORD_CAMERA,
   type BakeItem,
@@ -182,6 +184,32 @@ export class UiArt {
   lesson(): Promise<void> {
     return this.prepare([
       { key: 'driver', css: 210, camera: FRONT_CAMERA, mesh: driverPortraitMesh, shadow: false },
+    ]);
+  }
+
+  /** Состав и диорама экрана тем; `css` — пикселей в единице модели */
+  topics(css: number): Promise<void> {
+    const side = (key: string, mesh: () => MeshBuilder): Item => ({
+      key: `topics:${key}`,
+      css,
+      camera: SIDE_CAMERA,
+      mesh,
+      // ближний борт смотрит от лампы: чуть длиннее выдержка
+      exposure: 1.12,
+      shadow: false,
+    });
+    return this.prepare([
+      side('loco', profileLocoMesh),
+      side('wheel', wagonWheelMesh),
+      ...WAGONS.map((_, i) => side(`wagon${i}`, () => wagonMesh(i))),
+      ...Object.entries(SCENERY).map(([key, mesh]) => side(key, mesh)),
+    ]);
+  }
+
+  /** Труба на кнопке «Слушать» */
+  horn(): Promise<void> {
+    return this.prepare([
+      { key: 'horn', css: 46, camera: FRONT_CAMERA, mesh: hornMesh, shadow: false, exposure: 1.1 },
     ]);
   }
 

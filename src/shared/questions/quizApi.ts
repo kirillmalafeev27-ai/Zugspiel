@@ -44,8 +44,8 @@ export interface QuizApi {
 }
 
 export interface LiveVoice {
-  /** 'refused' — игрок запретил озвучку: другим голосом говорить тоже нельзя */
-  say(text: string): Promise<'spoken' | 'failed' | 'refused'>;
+  /** 'tap' — браузер ждёт жеста; 'refused' — игрок запретил озвучку: другим голосом говорить тоже нельзя */
+  say(text: string): Promise<'spoken' | 'failed' | 'tap' | 'refused'>;
   stop(): void;
 }
 

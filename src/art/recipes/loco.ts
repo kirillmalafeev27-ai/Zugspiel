@@ -130,6 +130,12 @@ export function buffer(m: MeshBuilder, x: number, y: number, z: number, dir: num
 
 export function locoMesh(): MeshBuilder {
   const m = new MeshBuilder();
+  buildLoco(m);
+  return m;
+}
+
+/** Паровоз внутри чужой сборки: там его можно повернуть */
+export function buildLoco(m: MeshBuilder): void {
   const green = enamel(P.body, { seed: 0.2, rough: 0.13 });
   const dark = enamel(P.cab, { seed: 0.6, rough: 0.16 });
   const gold = brass(P.brass, { rough: 0.17 });
@@ -326,7 +332,6 @@ export function locoMesh(): MeshBuilder {
   }
 
   driver(m);
-  return m;
 }
 
 function cab(m: MeshBuilder, dark: Material, gold: Material): void {

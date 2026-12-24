@@ -1,7 +1,5 @@
 import { mountTrain } from './embed';
-import { LocalBankProvider } from './shared/questions/LocalBankProvider';
-import bank from './shared/questions/bank.de.json';
-import type { Question } from './shared/questions/types';
+import { bankQuestions, quizQuestions } from './shared/questions/source';
 
 const box = document.getElementById('game')!;
 const q = new URLSearchParams(window.location.search);
@@ -13,7 +11,8 @@ if (import.meta.env.DEV && q.get('scene') === 'board') {
   const num = (key: string): number | undefined => (q.has(key) ? Number(q.get(key)) : undefined);
   box.replaceChildren();
   mountTrain(box, {
-    questions: new LocalBankProvider(bank as Question[]),
+    // ?q=bank — только встроенные вопросы, без выбора тем
+    questions: q.get('q') === 'bank' ? bankQuestions() : quizQuestions(),
     ...(q.has('level') ? { level: num('level')! } : {}),
     ...(import.meta.env.DEV ? { test: { seed: num('seed'), samples: num('samples') } } : {}),
   });

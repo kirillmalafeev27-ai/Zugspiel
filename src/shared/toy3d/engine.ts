@@ -49,6 +49,8 @@ export const TOP_CAMERA: Camera = { right: [1, 0, 0], up: [0, -1, 0], fwd: [0, 0
 export const WORD_CAMERA = tilted(1.02);
 /** Почти спереди — для портретов и значков */
 export const FRONT_CAMERA = tilted(0.42);
+/** Сбоку, едва сверху: колёса остаются круглыми и могут крутиться */
+export const SIDE_CAMERA = tilted(0.17);
 
 export interface BakeItem {
   key: string;

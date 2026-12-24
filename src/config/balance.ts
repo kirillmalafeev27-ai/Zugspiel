@@ -254,6 +254,12 @@ export const balance = {
     questionWidth: 0.34,
     questionMaxWidth: 620,
     questionMaxHeight: 640,
+    /** задания генератора: доля экрана под панель — высоты в портрете, ширины в ландшафте */
+    taskHeight: 0.43,
+    taskMaxHeight: 480,
+    taskWidth: 0.4,
+    taskWidthCompact: 0.44,
+    taskMaxWidth: 560,
   },
 
   /** Производительность (план 13.6) */

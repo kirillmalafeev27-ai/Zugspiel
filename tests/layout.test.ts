@@ -8,7 +8,7 @@ const v = balance.view;
 /** то же, что меряет игра: коврик с рамкой и запасом под высокие игрушки */
 const wide = (c: number): number => c + 0.4 + v.sideCells * 2;
 const tall = (r: number): number => (r + 0.4) * GROUND_Y + v.headCells + v.footCells;
-const aspect = { portrait: tall(rows) / wide(cols), landscape: tall(cols) / wide(rows) };
+const span = { portrait: { w: wide(cols), h: tall(rows) }, landscape: { w: wide(rows), h: tall(cols) } };
 const none = { top: 0, right: 0, bottom: 0, left: 0 };
 
 const cellOf = (field: Rect, landscape: boolean): number => {
@@ -30,7 +30,7 @@ describe.each([
   ['монитор 1920×1080', 1920, 1080, 44, 340],
   ['телефон боком 844×390', 844, 390, 44, 300],
 ])('раскладка: %s (план 11.1)', (_, w, h, minCell, minPanel) => {
-  const l = layoutFor(w, h, none, aspect);
+  const l = layoutFor(w, h, none, span);
 
   it('портрет или ландшафт — по порогу 1.2', () => {
     expect(l.landscape).toBe(w / h >= 1.2);
@@ -57,10 +57,10 @@ describe.each([
 describe('вырез и полоса жестов', () => {
   it('ничего не лезет под них', () => {
     const inset = { top: 47, right: 0, bottom: 34, left: 0 };
-    const l = layoutFor(390, 844, inset, aspect);
+    const l = layoutFor(390, 844, inset, span);
     expect(l.hud.y).toBeGreaterThanOrEqual(47);
     expect(l.question.y + l.question.h).toBeLessThanOrEqual(844 - 34);
-    const side = layoutFor(844, 390, { top: 0, right: 47, bottom: 21, left: 47 }, aspect);
+    const side = layoutFor(844, 390, { top: 0, right: 47, bottom: 21, left: 47 }, span);
     expect(side.field.x).toBeGreaterThanOrEqual(47);
     expect(side.question.x + side.question.w).toBeLessThanOrEqual(844 - 47);
   });

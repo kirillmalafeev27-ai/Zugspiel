@@ -28,6 +28,7 @@ export const UI_PX = 64;
 const F = palette.frame;
 const BRASS = brass(palette.loco.brass);
 const BIRCH = palette.ui.birch;
+const GOLD_LINE = brass(palette.loco.brass, { rough: 0.3 });
 
 const plate = (
   m: MeshBuilder,
@@ -259,7 +260,16 @@ export type Skin =
   | 'photo'
   | 'bubble'
   | 'groove'
-  | 'chip';
+  | 'chip'
+  | 'drawer'
+  | 'ticket'
+  | 'window'
+  | 'meadow';
+
+/** Поля вокруг ярлыка на ящичке: справа — место для ручки */
+const DRAWER_LABEL = { left: 0.16, right: 0.56 } as const;
+/** Рельсы на заднике: на сколько единиц они выше нижнего края */
+export const MEADOW_RAIL = 0.3;
 
 /** Доска нужного размера; w и h — в единицах по 64 CSS-пикселя */
 export function skinMesh(skin: Skin, w: number, h: number): MeshBuilder {
@@ -477,6 +487,157 @@ export function skinMesh(skin: Skin, w: number, h: number): MeshBuilder {
       // полозок регулятора: доска с прорезью
       plate(m, w, h, h * 0.48, 0.08, woodGrain(F.dark, { axis: 'x', seed }), 0.026);
       rim(m, w, h, h * 0.48, h * 0.26, 0.06, woodGrain(F.wood, { axis: 'x', seed: seed + 0.4 }), 0.02, 0.05);
+      break;
+    }
+    case 'drawer': {
+      // ящичек комода: рамка, филёнка и латунная ручка справа
+      plate(m, w, h, 0.1, 0.06, woodGrain(F.dark, { axis: 'x', seed: 0.4 }), 0.02);
+      plate(m, w - 0.06, h - 0.06, 0.08, 0.13, woodGrain(F.light, { axis: 'x', seed, grain: 1 }), 0.03, 0.04);
+      // бумажный ярлык в латунной рамке — на нём название
+      const label = w - DRAWER_LABEL.left - DRAWER_LABEL.right;
+      m.group({ at: [(DRAWER_LABEL.left - DRAWER_LABEL.right) / 2, 0, 0] }, () => {
+        plate(
+          m,
+          label,
+          h - 0.24,
+          0.03,
+          0.012,
+          paint(palette.ui.plaque, { axis: 'x', seed, grain: 0.6 }),
+          0.003,
+          0.166,
+        );
+        rim(m, label + 0.05, h - 0.19, 0.055, 0.04, 0.03, GOLD_LINE, 0.012, 0.166);
+      });
+      m.group({ at: [w / 2 - DRAWER_LABEL.right / 2 - 0.03, 0, 0.165] }, () =>
+        turned(
+          m,
+          [
+            [0, 0],
+            [0.1, 0],
+            [0.095, 0.02],
+            [0.045, 0.045],
+            [0.05, 0.09],
+            [0.098, 0.13],
+            [0.09, 0.18],
+            [0, 0.2],
+          ],
+          BRASS,
+          0.016,
+          30,
+        ),
+      );
+      break;
+    }
+    case 'ticket': {
+      // картонный билет: по бокам полукруглые просечки, слева — корешок с перфорацией
+      const r = h * 0.17;
+      const side = (dir: number): V2[] =>
+        Array.from({ length: 13 }, (_, i): V2 => {
+          const a = (i / 12 - 0.5) * Math.PI;
+          return [dir * (w / 2 - Math.cos(a) * r), dir * Math.sin(a) * r];
+        });
+      const c = 0.05;
+      const outline: V2[] = [
+        [w / 2 - c, -h / 2],
+        [w / 2, -h / 2 + c],
+        ...side(1),
+        [w / 2, h / 2 - c],
+        [w / 2 - c, h / 2],
+        [-w / 2 + c, h / 2],
+        [-w / 2, h / 2 - c],
+        ...side(-1),
+        [-w / 2, -h / 2 + c],
+        [-w / 2 + c, -h / 2],
+      ];
+      m.use(paint(palette.ui.plaque, { axis: 'x', seed, grain: 0.5 })).extrude(
+        { outer: outline },
+        0.07,
+        0.014,
+        {
+          segs: 2,
+        },
+      );
+      const ink = enamel(palette.people.blue, { grain: 0.3, rough: 0.5, coat: 0.2 });
+      const stub = -w / 2 + h * 0.98;
+      // печать: цветная полоса корешка и две тонкие линейки
+      m.use(ink);
+      for (const s of [-1, 1])
+        m.group({ at: [(stub + w / 2) / 2 - 0.03, s * (h / 2 - 0.085), 0.068] }, () =>
+          m.box(w / 2 - stub - 0.3, 0.022, 0.006, 0.002, 1),
+        );
+      m.use(enamel(palette.deep.table, { grain: 0, coat: 0, rough: 1 }));
+      const holes = Math.max(4, Math.round(h / 0.1));
+      for (let i = 0; i < holes; i++)
+        m.group({ at: [stub, ((i + 0.5) / holes - 0.5) * (h - 0.06), 0.066] }, () =>
+          m.cylinder(0.016, 0.006, 0.001, 10),
+        );
+      break;
+    }
+    case 'meadow': {
+      // задник игрушечного театра: небо, облака и холмы выпилены из фанеры и стоят слоями
+      const { sky, cloud, far, near, grass } = palette.diorama;
+      const flat = { rough: 0.62, coat: 0.12, grain: 0.7 };
+      plate(m, w, h, 0.02, 0.02, paint(sky, { axis: 'x', seed, ...flat }), 0.004);
+      const cloudAt = (x: number, y: number, s: number): void => {
+        m.use(paint(cloud, { axis: 'x', seed: seed + x, ...flat }));
+        m.group({ at: [x * w, y * h, 0.05], scale: [s, s, 1] }, () => {
+          for (const [dx, dy, r] of [
+            [-0.4, 0.05, 0.13],
+            [-0.16, -0.06, 0.21],
+            [0.15, -0.02, 0.17],
+            [0.38, 0.06, 0.12],
+          ] as const)
+            m.group({ at: [dx, dy, 0] }, () => m.cylinder(r, 0.04, 0.01, 36));
+          m.group({ at: [0, 0.115, 0] }, () =>
+            m.extrude({ outer: roundRect(0.98, 0.13, 0.06, 6) }, 0.04, 0.01),
+          );
+        });
+      };
+      cloudAt(-0.36, -0.24, 0.8);
+      cloudAt(0.08, -0.3, 1);
+      cloudAt(0.4, -0.16, 0.62);
+      const hills = (y: number, amp: number, waves: number, turn: number, z: number, color: string): void => {
+        const crest = Array.from({ length: 49 }, (_, i): V2 => {
+          const u = i / 48;
+          const a = u * waves * Math.PI * 2 + turn;
+          return [(u - 0.5) * w, y * h + (Math.sin(a) + Math.sin(a * 2.3 + 1) * 0.35) * amp];
+        });
+        m.use(paint(color, { axis: 'x', seed: seed + z, ...flat }));
+        m.group({ at: [0, 0, z] }, () =>
+          m.extrude({ outer: [...crest, [w / 2, h / 2], [-w / 2, h / 2]] }, 0.05, 0.014, { segs: 2 }),
+        );
+      };
+      const k = w / 5.4;
+      hills(0.08, 0.13, 1.5 * k, 0.6, 0.1, far);
+      hills(0.2, 0.08, 1.1 * k, 3.4, 0.17, near);
+      // рельсы сбоку: шпалы, брус и насыпь под ними
+      const rail = h / 2 - MEADOW_RAIL;
+      m.use(paint(grass, { axis: 'x', seed, ...flat }));
+      m.group({ at: [0, rail + 0.19, 0.2] }, () => m.box(w, 0.26, 0.05, 0.02, 2));
+      m.use(woodGrain(F.dark, { axis: 'y', seed }));
+      const ties = Math.round(w / 0.3);
+      for (let i = 0; i < ties; i++)
+        m.group({ at: [((i + 0.5) / ties - 0.5) * w, rail + 0.1, 0.24] }, () =>
+          m.box(0.13, 0.07, 0.03, 0.012, 2),
+        );
+      m.group({ at: [0, rail + 0.0375, 0] }, () =>
+        plate(
+          m,
+          w,
+          0.075,
+          0.01,
+          0.06,
+          woodGrain(palette.track.light, { axis: 'x', seed, grain: 0.8 }),
+          0.014,
+          0.23,
+        ),
+      );
+      break;
+    }
+    case 'window': {
+      // рама диорамы: состав едет за ней
+      rim(m, w, h, 0.16, 0.11, 0.16, woodGrain(F.wood, { axis: 'x', seed: seed + 0.1 }), 0.045);
+      rim(m, w - 0.2, h - 0.2, 0.08, 0.024, 0.05, GOLD_LINE, 0.008);
       break;
     }
     case 'chip': {

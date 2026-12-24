@@ -109,8 +109,8 @@ export class AiQuestionProvider implements TopicQuestions {
 
   setRound(kind: QuestionKind | null): void {
     this.round = kind;
-    // кто-то ждёт задание, а раунд решили начать на банке
-    if (kind === 'bank') this.wake();
+    // от этого зависит, сколько ждать: тот, кто уже ждёт, пересчитает
+    this.wake();
   }
 
   async next(): Promise<Question> {
@@ -118,8 +118,7 @@ export class AiQuestionProvider implements TopicQuestions {
     const ready = this.pick();
     if (ready) return ready;
     this.pump();
-    const { firstMs = this.api.patienceMs, nextMs = balance.ai.nextWaitMs } = this.o.patience ?? {};
-    return (await this.wait(this.round === null ? firstMs : nextMs)) ?? this.o.fallback.next();
+    return (await this.wait()) ?? this.o.fallback.next();
   }
 
   report(r: { id: string; correct: boolean; timeMs: number }): void {
@@ -156,14 +155,19 @@ export class AiQuestionProvider implements TopicQuestions {
     return mix(q, this.rng);
   }
 
-  private async wait(ms: number): Promise<Question | null> {
+  private get patience(): number {
+    const { firstMs = this.api.patienceMs, nextMs = balance.ai.nextWaitMs } = this.o.patience ?? {};
+    return this.round === null ? firstMs : nextMs;
+  }
+
+  private async wait(): Promise<Question | null> {
     const { epoch } = this;
-    const until = performance.now() + ms;
+    const since = performance.now();
     for (;;) {
       if (epoch !== this.epoch) return null;
       const q = this.pick();
       if (q) return q;
-      const left = until - performance.now();
+      const left = since + this.patience - performance.now();
       if (this.round === 'bank' || left <= 0 || !this.streams.some((s) => s.busy)) return null;
       await new Promise<void>((resolve) => {
         const t = setTimeout(resolve, left);

@@ -56,10 +56,19 @@ function loco(): SVGSVGElement {
   return svg;
 }
 
+/** Паровозик с клубами пара: едет и по экрану загрузки, и пока готовятся задания */
+export function steamEngine(): Element[] {
+  const puffs = [0, 1, 2].map((i) => {
+    const p = el('i', { class: 'loading__puff' });
+    p.style.animationDelay = `${i * 0.5}s`;
+    return p;
+  });
+  return [...puffs, loco()];
+}
+
 /** Экран загрузки с фактом (план 11.5.8): паровозик едет, пока вытачиваются игрушки */
 export class Loading {
   readonly root: HTMLElement;
-  private readonly loco = loco();
   private readonly bar: HTMLElement;
   private readonly what: HTMLElement;
   private at = 0;
@@ -69,12 +78,7 @@ export class Loading {
     const fact = el('p', { class: 'loading__tip' });
     for (const part of tip.parts)
       fact.append(typeof part === 'string' ? part : el('span', { text: part.de, attrs: { lang: 'de' } }));
-    const puffs = [0, 1, 2].map((i) => {
-      const p = el('i', { class: 'loading__puff' });
-      p.style.animationDelay = `${i * 0.5}s`;
-      return p;
-    });
-    const engine = el('span', { class: 'loading__engine' }, ...puffs, this.loco);
+    const engine = el('span', { class: 'loading__engine' }, ...steamEngine());
     this.bar = engine;
     this.what = el('p', { class: 'loading__what', text: ru.loading });
     this.root = el(

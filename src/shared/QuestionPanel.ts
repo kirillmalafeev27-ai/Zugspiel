@@ -1,6 +1,7 @@
 import { balance } from '../config/balance';
 import { button, el, icon } from '../ui/dom';
 import type { Question } from './questions/types';
+import { bricksOf, fillGaps, isLongOptions, promptLines } from './taskText';
 
 export interface PanelStrings {
   label: string;
@@ -8,10 +9,13 @@ export interface PanelStrings {
   correct: string;
   wrong: (right: string) => string;
   wait: string;
+  /** аудирование: кнопка и что делать, если голоса нет */
+  listen: string;
+  read: string;
 }
 
 export interface Answer {
-  id: string;
+  question: Question;
   index: number;
   correct: boolean;
   timeMs: number;
@@ -20,8 +24,23 @@ export interface Answer {
 export type PanelTone = 'lay' | 'crate' | 'free' | 'ready' | 'closed';
 
 const MAX = 4;
-const clampTo = (v: number, lo: number, hi: number): number => Math.round(Math.max(lo, Math.min(hi, v)));
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+const clampTo = (v: number, lo: number, hi: number): number => Math.round(clamp(v, lo, hi));
 const LOOKS = ['bar--in', 'bar--good', 'bar--bad', 'bar--dim'];
+
+/**
+ * Раскладка заданий генератора: в каких пределах гуляет высота бруска, в долях листа. Из них берутся
+ * три высоты, и каждое задание выбирает свою — доски под все три пекутся заранее.
+ */
+const CUTS = {
+  stack: { rows: 4, least: 0.118, most: 0.2 },
+  grid: { rows: 2, least: 0.155, most: 0.25 },
+  /** брусок — под палец, доска — хотя бы под три строки */
+  minBar: 34,
+  minSign: 58,
+} as const;
+/** Удобный размер букв: материал и варианты сравниваются с ним, чтобы не ущемить ни тех, ни других */
+const COZY = { sheet: 17, bars: 15, line: 14, body: 283 } as const;
 
 /**
  * Панель вопроса — общая для серии (план 11.2). Сама решает только вид и часы: сколько игрок думал
@@ -32,8 +51,14 @@ export class QuestionPanel {
   private readonly plaque: HTMLElement;
   private readonly plaqueText: HTMLElement;
   private readonly plaqueIcon: HTMLElement;
+  private readonly body: HTMLElement;
   private readonly prompt: HTMLElement;
+  private readonly sheet: HTMLElement;
+  /** что сделать: у заданий генератора своя инструкция */
+  private readonly how: HTMLElement;
   private readonly promptText: HTMLElement;
+  private readonly listen: HTMLButtonElement;
+  private readonly horn: HTMLElement;
   private readonly grid: HTMLElement;
   private readonly bars: { root: HTMLButtonElement; text: HTMLElement; key: HTMLElement }[] = [];
   private readonly live: HTMLElement;
@@ -46,8 +71,12 @@ export class QuestionPanel {
   private since: number | null = null;
   private paused = false;
   private idle = false;
+  /** раунд идёт на заданиях генератора: целые предложения и инструкция */
+  private tasks = false;
   /** после смены числа вариантов доски нужно примерить заново */
   onResize: () => void = () => undefined;
+  /** попросили произнести фразу ещё раз */
+  onListen: () => void = () => undefined;
 
   constructor(
     private readonly strings: PanelStrings,
@@ -57,8 +86,21 @@ export class QuestionPanel {
     this.plaqueText = el('span', { class: 'question__does' });
     this.plaque = el('div', { class: 'question__plaque', skin: 'plaque' }, this.plaqueIcon, this.plaqueText);
     this.aside = el('div', { class: 'question__aside' });
+    this.how = el('p', { class: 'question__how', attrs: { hidden: '' } });
     this.promptText = el('p', { class: 'question__prompt' });
-    this.prompt = el('div', { class: 'question__sign', skin: 'sign' }, this.promptText);
+    this.horn = el('span', { class: 'question__horn' }, icon('sound'));
+    this.listen = button(
+      {
+        class: 'btn btn--birch question__listen',
+        skin: 'button:birch',
+        onClick: () => this.onListen(),
+        attrs: { hidden: '' },
+      },
+      this.horn,
+      el('span', { text: strings.listen }),
+    );
+    this.sheet = el('div', { class: 'question__sheet' }, this.listen, this.how, this.promptText);
+    this.prompt = el('div', { class: 'question__sign', skin: 'sign' }, this.sheet);
     this.grid = el('div', { class: 'question__options' });
     for (let i = 0; i < MAX; i++) {
       const text = el('span', { class: 'bar__text' });
@@ -73,15 +115,33 @@ export class QuestionPanel {
     }
     this.live = el('p', { class: 'sr-only', attrs: { 'aria-live': 'polite' } });
     const head = el('header', { class: 'question__head' }, this.plaque, this.aside);
-    const body = el('div', { class: 'question__body' }, this.prompt, this.grid);
+    this.body = el('div', { class: 'question__body' }, this.prompt, this.grid);
     this.root = el(
       'section',
       { class: 'question', skin: 'board', attrs: { role: 'group', 'aria-label': strings.label } },
       head,
-      body,
+      this.body,
       this.live,
     );
     this.wait();
+  }
+
+  /** Картинка на кнопке «Слушать» — вместо нарисованного значка */
+  setHorn(picture: Node): void {
+    this.horn.replaceChildren(picture);
+  }
+
+  /** Раскладка раунда: короткие вопросы банка или задания с предложениями */
+  setTasks(on: boolean): void {
+    if (this.tasks === on) return;
+    this.tasks = on;
+    this.root.classList.toggle('is-task', on);
+    this.root.classList.remove('is-wordy', 'is-chatty');
+    this.grid.style.removeProperty('--bar');
+    delete this.grid.dataset.shape;
+    // размеры, подобранные для прошлой раскладки
+    for (const text of [this.promptText, ...this.bars.map((b) => b.text)])
+      text.style.fontSize = text.style.whiteSpace = '';
   }
 
   /** Вместо вопроса — «Приготовься…» */
@@ -90,8 +150,8 @@ export class QuestionPanel {
     this.question = null;
     this.answered = true;
     this.since = null;
-    this.promptText.textContent = text;
-    this.promptText.lang = 'ru';
+    this.write(text, 'ru');
+    this.how.hidden = this.listen.hidden = true;
     this.root.dataset.state = 'wait';
     for (const b of this.bars) {
       b.root.hidden = false;
@@ -108,8 +168,11 @@ export class QuestionPanel {
     this.question = q;
     this.answered = false;
     this.root.dataset.state = 'ask';
-    this.promptText.textContent = q.prompt.replaceAll('___', '_____');
-    this.promptText.lang = q.promptLang;
+    this.how.textContent = q.instruction ?? '';
+    this.how.hidden = !q.instruction;
+    this.listen.hidden = !q.audioText;
+    // фразу для аудирования не показываем, пока её можно услышать
+    this.write(q.audioText ? '' : q.prompt, q.promptLang, q.format);
     const count = String(q.options.length);
     const short = q.options.every((o) => o.length <= 7);
     this.grid.dataset.count = count;
@@ -135,11 +198,69 @@ export class QuestionPanel {
     this.sync();
   }
 
+  /** Материал: реплики — каждая со своей строки, пропуск — прорезь, части предложения — кубики */
+  private write(text: string, lang: string, format?: string, answer?: string): void {
+    const box = this.promptText;
+    const filled = answer === undefined ? null : fillGaps(text, answer);
+    const bricks = format === 'wortstellung' && !answer ? bricksOf(text) : null;
+    let parts: { text: string; filled: boolean }[][];
+    if (filled) parts = [filled];
+    else parts = promptLines(text).map((line) => [{ text: line, filled: false }]);
+    if (bricks) {
+      box.replaceChildren(
+        ...(bricks.lead ? [el('span', { class: 'question__line', text: bricks.lead })] : []),
+        ...bricks.list.map((b) => el('span', { class: 'brick', text: b })),
+      );
+    } else
+      box.replaceChildren(
+        ...parts.map((line) =>
+          el(
+            'span',
+            { class: 'question__line' },
+            ...line.flatMap((p) =>
+              p.filled
+                ? [el('mark', { class: 'gap gap--filled', text: p.text })]
+                : p.text
+                    .split(/(_{2,})/)
+                    .map((t) => (/^_{2,}$/.test(t) ? el('span', { class: 'gap', text: '_____' }) : t)),
+            ),
+          ),
+        ),
+      );
+    box.lang = lang;
+    box.hidden = text === '';
+    box.classList.toggle('is-lines', !bricks && parts.length > 1);
+    box.classList.toggle('is-bricks', bricks !== null);
+  }
+
+  /** Показать фразу текстом: ответ дан или услышать её нельзя. `mute` — голоса не будет совсем */
+  reveal(mute = false): void {
+    const q = this.question;
+    if (!q?.audioText) return;
+    if (!this.answered) this.how.textContent = this.strings.read;
+    this.listen.hidden = mute || this.answered;
+    this.how.hidden = this.answered;
+    this.write(q.audioText, 'de');
+    this.fitSheet();
+  }
+
+  /** Фраза звучит: от трубы идут волны */
+  setSpeaking(on: boolean): void {
+    this.listen.classList.toggle('is-speaking', on);
+  }
+  /** Браузер ждёт тапа, чтобы заговорить: кнопка зовёт */
+  callToListen(): void {
+    this.listen.classList.remove('is-calling');
+    void this.listen.offsetWidth;
+    this.listen.classList.add('is-calling');
+  }
+
   /**
    * Подогнать шрифт: длинные немецкие слова не должны ломать доску (план 11.2.2). Если тесно даже
    * мелкому, доска и бруски делятся высотой: место получает тот, кому нужнее.
    */
   fit(): void {
+    if (this.tasks) return this.fitTask();
     const { classList } = this.root;
     classList.remove('is-wordy', 'is-chatty');
     const roomy = this.fitPrompt(16);
@@ -160,7 +281,7 @@ export class QuestionPanel {
   }
 
   private fitBars(): boolean {
-    const shown = this.bars.filter((b) => !b.root.hidden);
+    const shown = this.shown;
     const fitAll = (min: number): boolean =>
       shown
         .map((b) => {
@@ -190,6 +311,92 @@ export class QuestionPanel {
     return ok;
   }
 
+  private get shown(): { root: HTMLButtonElement; text: HTMLElement }[] {
+    return this.bars.filter((b) => !b.root.hidden);
+  }
+
+  // ─────────────────────────── задания генератора ───────────────────────────
+
+  /**
+   * Место между материалом и вариантами каждое задание делит по-своему. Примеряются все высоты
+   * брусков и выбирается та, где мельче всего написанное — крупнее всего.
+   */
+  private fitTask(): void {
+    const { classList } = this.grid;
+    const options = this.question?.options ?? [];
+    const stack = options.length !== MAX || isLongOptions(options);
+    // на большой панели удобный размер букв больше
+    const unit = clamp(this.body.clientHeight / COZY.body, 1, 1.35);
+    const wear = (tight: boolean, bar: number): number => {
+      classList.toggle('is-tight', tight);
+      this.cut(stack, bar);
+      return Math.min(this.fitSheet() / COZY.sheet, this.fitOptions(stack) / COZY.bars, unit * 1.1) / unit;
+    };
+    const best = { tight: false, bar: 0, score: 0 };
+    const bars = this.cutsFor(stack);
+    for (const tight of [false, true]) {
+      for (const bar of bars) {
+        const score = wear(tight, bar);
+        if (score >= best.score - 0.001) Object.assign(best, { tight, bar, score });
+      }
+      // подсказки клавиш уступают место, только если словам правда тесно
+      if (best.score >= 0.86) break;
+    }
+    wear(best.tight, best.bar);
+  }
+
+  private cut(stack: boolean, bar: number): void {
+    this.grid.dataset.shape = stack ? 'stack' : 'grid';
+    this.grid.style.setProperty('--bar', `${bar}px`);
+  }
+
+  private cutsFor(stack: boolean): number[] {
+    const { rows, least, most } = CUTS[stack ? 'stack' : 'grid'];
+    const body = this.body.clientHeight;
+    const gapOf = (box: HTMLElement): number => parseFloat(getComputedStyle(box).rowGap) || 0;
+    const free = body - gapOf(this.body) - gapOf(this.grid) * (rows - 1) - CUTS.minSign;
+    const from = Math.max(CUTS.minBar, Math.round(body * least));
+    const to = Math.max(from, Math.floor(Math.min(free / rows, body * most)));
+    return to - from < 5 ? [from] : [from, Math.round((from + to) / 2), to];
+  }
+
+  /** Самые крупные буквы, с которыми материал помещается целиком. Не помещается — листается. */
+  private fitSheet(): number {
+    const { sheet, prompt } = this;
+    if (!this.tasks) return this.fitPrompt(12) ? COZY.sheet : 0;
+    const room = innerSize(prompt);
+    if (room.w <= 0 || room.h <= 0) return COZY.sheet;
+    const alone = this.how.hidden;
+    const max = clampTo(this.body.clientHeight * (alone ? 0.09 : 0.066), 18, alone ? 34 : 26);
+    const size = largest(12, max, (s) => {
+      sheet.style.setProperty('--sheet', `${s}px`);
+      return sheet.scrollHeight <= room.h + 1 && sheet.scrollWidth <= room.w + 1;
+    });
+    sheet.classList.toggle('is-long', sheet.scrollHeight > room.h + 1);
+    sheet.scrollTop = 0;
+    return sheet.scrollHeight > room.h + 1 ? size * (room.h / sheet.scrollHeight) : size;
+  }
+
+  /** Варианты — ровня: размер один на всех, чтобы он не подсказывал ответ */
+  private fitOptions(stack: boolean): number {
+    const { shown } = this;
+    if (!shown.length || !this.question) return COZY.bars;
+    const room = innerSize(shown[0]!.root);
+    const max = clampTo(shown[0]!.root.clientHeight * (stack ? 0.42 : 0.36), 15, stack ? 20 : 23);
+    const fit = (wrap: boolean, min: number): number => {
+      for (const b of shown) b.text.style.whiteSpace = wrap ? '' : 'nowrap';
+      return largest(min, max, (s) => {
+        for (const b of shown) b.text.style.fontSize = `${s}px`;
+        return shown.every(({ text }) => text.scrollWidth <= room.w + 1 && text.offsetHeight <= room.h + 1);
+      });
+    };
+    // фразы, которые отличаются одной деталью, проще сравнить, когда каждая — в одну строку
+    const line = fit(false, COZY.line - 1);
+    return line >= COZY.line ? line : fit(true, 11);
+  }
+
+  // ─────────────────────────── ответ ───────────────────────────
+
   press(i: number): void {
     const q = this.question;
     if (!q || this.answered || this.paused || this.idle || i >= q.options.length) return;
@@ -200,6 +407,7 @@ export class QuestionPanel {
     const timeMs = this.thinking + (this.since === null ? 0 : now - this.since);
     this.since = null;
     const correct = i === q.correctIndex;
+    const right = q.options[q.correctIndex]!;
     this.bars.forEach((b, k) => {
       b.root.disabled = true;
       b.root.classList.toggle('bar--good', k === q.correctIndex);
@@ -207,8 +415,14 @@ export class QuestionPanel {
       b.root.classList.toggle('bar--dim', k !== i && k !== q.correctIndex);
     });
     this.root.dataset.state = correct ? 'right' : 'wrong';
-    this.live.textContent = correct ? this.strings.correct : this.strings.wrong(q.options[q.correctIndex]!);
-    this.onAnswer({ id: q.id, index: i, correct, timeMs });
+    this.live.textContent = correct ? this.strings.correct : this.strings.wrong(right);
+    // ответ виден на своём месте: фраза — прозвучавшая или с заполненным пропуском
+    if (q.audioText) this.reveal();
+    else if (q.instruction && fillGaps(q.prompt, right)) {
+      this.write(q.prompt, q.promptLang, q.format, right);
+      this.fitSheet();
+    }
+    this.onAnswer({ question: q, index: i, correct, timeMs });
   }
 
   /** Шапка: что сделает верный ответ (план 2.3.4). `key` — чем картинка отличается от прошлой. */
@@ -231,10 +445,20 @@ export class QuestionPanel {
 
   /** Все раскладки брусков по очереди — чтобы доски под них испеклись заранее */
   variants(): (() => void)[] {
-    const set = (count: number, short: boolean) => () => {
+    const some = (count: number) => (): void => {
       this.grid.dataset.count = String(count);
-      this.grid.dataset.short = String(short);
       this.bars.forEach((b, i) => (b.root.hidden = i >= count));
+    };
+    if (this.tasks)
+      return [true, false].flatMap((stack) =>
+        this.cutsFor(stack).map((bar) => () => {
+          some(MAX)();
+          this.cut(stack, bar);
+        }),
+      );
+    const set = (count: number, short: boolean) => () => {
+      some(count)();
+      this.grid.dataset.short = String(short);
     };
     return [set(2, true), set(3, true), set(3, false), set(4, true)];
   }
@@ -269,6 +493,7 @@ export class QuestionPanel {
     this.root.classList.toggle('is-blurred', this.paused);
     const off = this.idle || this.paused || this.answered;
     for (const b of this.bars) b.root.disabled = off;
+    this.listen.disabled = this.idle || this.paused;
   }
 
   get current(): Question | null {
@@ -279,11 +504,32 @@ export class QuestionPanel {
   }
 }
 
+/** Место внутри доски — без отступов */
+function innerSize(box: HTMLElement): { w: number; h: number } {
+  const s = getComputedStyle(box);
+  return {
+    w: box.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight),
+    h: box.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom),
+  };
+}
+
+/** Наибольший размер, который подходит; примеряет его последним. Не подходит ни один — наименьший. */
+function largest(min: number, max: number, fits: (size: number) => boolean): number {
+  let lo = min;
+  let hi = max;
+  if (fits(max)) return max;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (fits(mid)) lo = mid;
+    else hi = mid;
+  }
+  fits(lo);
+  return lo;
+}
+
 /** Ужать шрифт, пока текст не поместится в доску. Вернёт false, если не помог и самый мелкий. */
 export function shrink(text: HTMLElement, box: HTMLElement, max: number, min: number): boolean {
-  const style = getComputedStyle(box);
-  const w = box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-  const h = box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  const { w, h } = innerSize(box);
   if (w <= 0 || h <= 0) return true;
   for (let size = max; size >= min; size--) {
     text.style.fontSize = `${size}px`;

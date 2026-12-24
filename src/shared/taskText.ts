@@ -26,3 +26,35 @@ export function isLongOptions(options: readonly string[]): boolean {
     return words >= 4 || (words >= 3 && o.replace(/\u00ad/g, '').length > 24);
   });
 }
+
+/**
+ * Верный ответ на своём месте в предложении: «Er ___ nach Hause.» + «geht» → куски текста, где вставка
+ * помечена. У задания с двумя пропусками ответ делится тире: «ist – gefahren». null — вставлять некуда.
+ */
+export function fillGaps(text: string, answer: string): { text: string; filled: boolean }[] | null {
+  const parts = text.split(/_{2,}/);
+  const gaps = parts.length - 1;
+  if (gaps < 1) return null;
+  const words = gaps === 1 ? [answer.trim()] : answer.split(/\s+[–—-]\s+/).map((s) => s.trim());
+  if (words.length !== gaps || words.some((w) => !w)) return null;
+  return parts
+    .flatMap((part, i) => [
+      { text: part, filled: false },
+      ...(i < gaps ? [{ text: words[i]!, filled: true }] : []),
+    ])
+    .filter((p) => p.text !== '');
+}
+
+/**
+ * Части предложения для сборки: «ins Kino / heute Abend / ich / gehe» → кубики. Вступление до двоеточия
+ * («Bausteine: …») остаётся строкой. null — это не набор частей.
+ */
+export function bricksOf(text: string): { lead: string; list: string[] } | null {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  const [, lead = '', rest = flat] = /^([^/]{1,60}:)\s+(.+)$/.exec(flat) ?? [];
+  const list = rest
+    .split(/\s+\/\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return list.length > 1 ? { lead, list } : null;
+}

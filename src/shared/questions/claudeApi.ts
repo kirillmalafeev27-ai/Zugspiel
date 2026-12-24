@@ -81,7 +81,8 @@ export function claudeApi(bridge: Bridge): QuizApi {
         await t.speak(text, { language: 'de-DE' });
         return 'spoken';
       } catch (e) {
-        return codeOf(e) === 'not_granted' ? 'refused' : codeOf(e) === 'stopped' ? 'spoken' : 'failed';
+        const how = { not_granted: 'refused', no_gesture: 'tap', stopped: 'spoken' } as const;
+        return how[codeOf(e) as keyof typeof how] ?? 'failed';
       }
     },
     stop: () => void tts.then((t) => t?.stop()).catch(() => undefined),

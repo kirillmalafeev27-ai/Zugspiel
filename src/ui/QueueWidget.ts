@@ -146,7 +146,11 @@ export class QueueWidget {
       this.second = second;
       this.clock.classList.toggle('is-gone', second < 0);
       if (second >= 0) {
-        this.clockText.textContent = String(second);
+        const long = second >= 100;
+        this.clockText.textContent = long
+          ? `${Math.floor(second / 60)}:${String(second % 60).padStart(2, '0')}`
+          : String(second);
+        this.clock.classList.toggle('is-long', long);
         this.clock.setAttribute('aria-label', ru.hud.clock(second));
         this.clock.classList.toggle('is-soon', second <= 10);
       }

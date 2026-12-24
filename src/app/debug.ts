@@ -4,6 +4,7 @@ import { botMove, botPlan } from '../core/bots';
 import type { PieceKind } from '../core/pieces';
 import { signalOf } from '../core/signal';
 import { speedRatio } from '../core/train';
+import { AiQuestionProvider } from '../shared/questions/AiQuestionProvider';
 import type { App } from './App';
 
 /** То, чем пользуются сквозные тесты: сама игра и бот, который знает хорошие ходы */
@@ -92,11 +93,18 @@ export function attachDebug(app: App): () => void {
       }));
     if (box.hidden && !showPath) return;
     drawPath();
-    const pace = app.pace.pace;
+    const { quiz } = app;
+    const book = quiz.paces.bookOf(quiz.topics?.expects ?? 'bank', quiz.config);
+    const pace = quiz.paces.tracker(book).pace;
     const lines = [
       `FPS   ${app.quality.fps.toFixed(0)}`,
-      `T_med ${pace.tMedSec.toFixed(2)} с   p ${pace.accuracy.toFixed(2)}`,
+      `T_med ${pace.tMedSec.toFixed(2)} с   p ${pace.accuracy.toFixed(2)}   (${book})`,
     ];
+    if (quiz.topics instanceof AiQuestionProvider) {
+      const { queues, lastError } = quiz.topics;
+      for (const s of queues) lines.push(`${s.key}: ${s.size}${s.busy ? ' …' : ''}${s.dead ? ' ✕' : ''}`);
+      if (lastError) lines.push(lastError);
+    }
     if (round) {
       const { state } = round;
       const sig = signalOf(state);

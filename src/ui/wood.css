@@ -329,6 +329,9 @@
 .clock.is-soon .clock__text {
   font-size: 19px;
 }
+.clock.is-long .clock__text {
+  font-size: 14px;
+}
 .clock.is-gone {
   width: 0;
   margin-left: -6px;
@@ -464,6 +467,32 @@
   overflow-wrap: anywhere;
   hyphens: auto;
   text-shadow: 0 2px 2px rgba(0, 0, 0, 0.35);
+}
+.question__sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+}
+.question__line {
+  display: block;
+}
+/* пропуск — прорезь в доске; после ответа в неё встаёт верное слово */
+.gap {
+  color: transparent;
+  border-radius: 4px;
+  background: rgba(8, 14, 28, 0.42);
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.5),
+    0 1px 0 rgba(255, 255, 255, 0.16);
+  text-shadow: none;
+}
+.gap--filled {
+  padding: 0 0.22em;
+  color: #b9f5cf;
+  background: rgba(61, 220, 132, 0.2);
+  box-shadow: inset 0 0 0 1.5px rgba(61, 220, 132, 0.55);
 }
 .question__options {
   display: grid;
@@ -613,6 +642,174 @@
   }
 }
 
+/* ── задания генератора: инструкция, целые предложения, варианты столбиком ── */
+.train .question.is-task .question__body {
+  gap: 10px;
+}
+.question.is-task .question__sign {
+  place-items: center stretch;
+  padding: 8px 15px 9px;
+}
+.question.is-task .question__sheet {
+  --how: clamp(11.5px, calc(var(--sheet, 17px) * 0.76), 15px);
+  gap: 0.28em;
+  width: 100%;
+  max-height: 100%;
+  font-size: var(--sheet, 17px);
+}
+.question__how {
+  color: #e2c98a;
+  font-size: var(--how, 13px);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+.question.is-task .question__prompt {
+  font-size: 1em;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+.question.is-task[data-state='wait'] .question__prompt {
+  font-size: 1.25em;
+}
+/* реплики диалога: с новой строки и с висячим тире */
+.question__prompt.is-lines {
+  text-align: left;
+  text-wrap: pretty;
+}
+.is-lines .question__line {
+  padding-left: 1.05em;
+  text-indent: -1.05em;
+}
+.question__sheet.is-long {
+  overflow-y: auto;
+  justify-content: flex-start;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(226, 201, 138, 0.6) transparent;
+  mask-image: linear-gradient(#000 78%, rgba(0, 0, 0, 0.25));
+}
+/* части предложения — берёзовые кубики из того же ящика, что и всё вокруг */
+.question__prompt.is-bricks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28em 0.32em;
+}
+.is-bricks .question__line {
+  flex-basis: 100%;
+}
+.brick {
+  padding: 0.06em 0.5em 0.14em;
+  border-radius: 0.36em;
+  background:
+    repeating-linear-gradient(178deg, rgba(150, 104, 56, 0.13) 0 1px, transparent 1px 5px),
+    linear-gradient(#f7ead0, #e3cb9f);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 252, 240, 0.9),
+    inset 0 -2px 0 rgba(150, 104, 56, 0.35),
+    0 2px 3px rgba(6, 10, 22, 0.5);
+  color: var(--ink);
+  text-shadow: none;
+}
+
+.train .question.is-task .question__options {
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: var(--bar, 58px);
+  align-content: center;
+  height: calc(var(--bar, 58px) * 2 + var(--row, 8px));
+  gap: var(--row, 8px);
+}
+.train .question.is-task .question__options[data-shape='stack'] {
+  grid-template-columns: 1fr;
+  height: calc(var(--bar, 39px) * 4 + var(--row, 6px) * 3);
+  gap: var(--row, 6px);
+}
+.question.is-task .bar {
+  padding: 1px 12px 3px;
+}
+.question.is-task .bar__text {
+  line-height: 1.14;
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+.question.is-task [data-shape='stack'] .bar {
+  justify-content: flex-start;
+}
+.question.is-task [data-shape='stack'] .bar__text {
+  text-align: left;
+}
+
+/* аудирование: труба на кнопке, от неё расходятся волны */
+.question.is-task .question__sheet:has(> .question__listen:not([hidden])) {
+  flex-flow: row wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 6px 14px;
+}
+.question__listen:not([hidden]) ~ .question__how {
+  flex: 1 1 0;
+  text-align: left;
+}
+.question__listen:not([hidden]) ~ .question__prompt {
+  flex: 1 0 100%;
+}
+.question__listen {
+  min-height: 44px;
+  padding: 0 18px 3px 12px;
+  font-size: 16px;
+  gap: 8px;
+}
+.question__horn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+.question__horn::before,
+.question__horn::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border: 2px solid var(--blue);
+  border-radius: 50%;
+  opacity: 0;
+}
+.question__listen.is-speaking .question__horn::before,
+.question__listen.is-speaking .question__horn::after {
+  animation: wave 1.1s ease-out infinite;
+}
+.question__listen.is-speaking .question__horn::after {
+  animation-delay: 0.45s;
+}
+@keyframes wave {
+  from {
+    opacity: 0.9;
+    transform: scale(0.65);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+.question__listen.is-calling {
+  animation: call 0.7s ease 3;
+}
+@keyframes call {
+  30% {
+    transform: translateY(-4px) rotate(-2.5deg);
+  }
+  65% {
+    transform: translateY(1px) rotate(1.5deg);
+  }
+}
+
 /* ── кнопки ── */
 .btn {
   display: inline-flex;
@@ -676,14 +873,16 @@
   .bar__key {
     display: block;
   }
-  .bar {
-    padding-left: 36px;
-    padding-right: 20px;
+  .bar,
+  .question.is-task .bar {
+    padding-left: 40px;
+    padding-right: 16px;
   }
 }
 
 /* слово длиннее бруска: место отдают подсказки клавиш */
-.question__options.is-tight .bar {
+.question__options.is-tight .bar,
+.question.is-task .is-tight .bar {
   padding: 2px 10px 4px;
 }
 .is-tight .bar__key {
@@ -899,6 +1098,116 @@
 .intro__time {
   color: #dfe6f5;
   font-size: 16px;
+}
+
+/* задания ещё сочиняются: доска на месте вопроса, поле открыто */
+.brew__board {
+  position: absolute !important;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 16px 17px;
+  animation: pop 0.42s cubic-bezier(0.25, 1.5, 0.45, 1) both;
+}
+.brew__board:not(.has-skin) {
+  background: #b98a58;
+  border-radius: 14px;
+}
+.brew__sign {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 0;
+  padding: 10px 14px 12px;
+  overflow: hidden;
+  text-align: center;
+}
+.brew__sign:not(.has-skin) {
+  background: var(--night);
+  border-radius: 10px;
+}
+.brew__title {
+  color: #fff8e8;
+  font-size: 22px;
+  font-weight: 900;
+}
+.brew__topics {
+  color: #e2c98a;
+  font-size: 14px;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.brew__note {
+  color: #dfe6f5;
+  font-size: 15px;
+}
+/* паровозик загрузки бегает от края до края и каждый раз приезжает снова */
+.brew__track {
+  position: relative;
+  flex: 0 1 86px;
+  align-self: stretch;
+  min-height: 58px;
+  margin: 2px -6px;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 12% 88%, transparent);
+}
+.brew__rails {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 12px;
+  border-radius: 4px;
+  background:
+    linear-gradient(#6b4a2a, #6b4a2a) 0 3px / 100% 2.5px no-repeat,
+    linear-gradient(#6b4a2a, #6b4a2a) 0 8px / 100% 2.5px no-repeat,
+    linear-gradient(#f0d8a8, #d9b57e);
+}
+.brew__engine {
+  position: absolute;
+  bottom: 8px;
+  left: 0;
+  width: 100%;
+  height: 0;
+  animation: ride 5.2s linear infinite;
+}
+@keyframes ride {
+  from {
+    transform: translateX(-10%);
+  }
+  to {
+    transform: translateX(124%);
+  }
+}
+.brew__engine .loading__loco {
+  width: 66px;
+  height: 47px;
+}
+.brew__engine .loading__puff {
+  left: -24px;
+  bottom: 41px;
+  width: 12px;
+  height: 12px;
+}
+.brew__buttons {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+.brew__buttons .btn {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 0 14px 3px;
+}
+.is-compact .brew__board {
+  gap: 7px;
+  padding: 13px 13px 14px;
+}
+.is-compact .brew__title {
+  font-size: 19px;
 }
 
 /* карточки: пауза, настройки */
@@ -1575,6 +1884,23 @@
   height: 48px;
 }
 
+.is-compact .question.is-task .question__sign {
+  padding: 5px 13px 6px;
+}
+.train.is-compact .question.is-task .question__options {
+  --row: 5px;
+}
+.is-compact .question.is-task {
+  gap: 6px;
+  padding: 11px 11px 12px;
+}
+.is-compact .question.is-task .question__head {
+  height: 28px;
+}
+.train.is-compact .question.is-task .question__body {
+  gap: 6px;
+}
+
 /* ландшафт */
 .is-landscape .question {
   padding: 22px 22px 24px;
@@ -1659,6 +1985,19 @@
 }
 .is-landscape.is-compact .menu__title {
   min-height: 0;
+}
+
+.train.is-landscape .question.is-task .question__body {
+  gap: 12px;
+}
+.train.is-landscape .question.is-task .question__options {
+  --row: 9px;
+}
+.train.is-landscape.is-compact .question.is-task .question__body {
+  gap: 7px;
+}
+.train.is-landscape.is-compact .question.is-task .question__options {
+  --row: 6px;
 }
 
 /* меньше движения */

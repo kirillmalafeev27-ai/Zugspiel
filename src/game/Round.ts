@@ -17,6 +17,8 @@ export class Round {
   running = false;
   /** «полный ход»: путь замкнут, ждать нечего */
   fast = false;
+  /** вопрос ещё не пришёл: часы стоят, а выбирать клетки можно */
+  held = false;
   private last = 0;
   private readonly listeners = new Set<RoundListener>();
   playedMs = 0;
@@ -24,9 +26,14 @@ export class Round {
   constructor(
     readonly config: LevelConfig,
     readonly level: Level,
-    readonly pace: RoundPace,
+    pace: RoundPace,
   ) {
     this.state = createState(config, level, pace);
+  }
+
+  /** До старта выяснилось, что вопросы будут другого вида: раунд тот же, единица времени другая */
+  repace(pace: RoundPace): void {
+    if (!this.running) this.state = createState(this.config, this.level, pace);
   }
 
   on(listener: RoundListener): () => void {
@@ -53,9 +60,15 @@ export class Round {
   advance(now = performance.now()): void {
     const dt = Math.min(balance.maxFrameMs, Math.max(0, now - this.last));
     this.last = now;
-    if (!this.running || this.state.paused || this.over) return;
+    if (!this.running || this.held || this.state.paused || this.over) return;
     this.playedMs += dt;
-    this.apply({ type: 'TICK', dt: dt * (this.fast && this.closed ? balance.train.fullSteam : 1) });
+    this.apply({ type: 'TICK', dt: dt * (this.fast && this.closed ? this.steam : 1) });
+  }
+
+  /** «Полный ход» на глаз один и тот же, какой бы длинной ни была единица времени */
+  private get steam(): number {
+    const { fullSteam, fullSteamUnitSec } = balance.train;
+    return fullSteam * Math.max(1, this.state.unitSec / fullSteamUnitSec);
   }
 
   /** Действие игрока: сначала время доводится до мига клика */

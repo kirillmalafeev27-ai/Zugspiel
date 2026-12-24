@@ -11,6 +11,7 @@ export class Speaker {
   private readonly browser: LiveVoice | null = browserVoice(() => this.loudness());
   private ticket = 0;
   private cut: (() => void) | null = null;
+  private refused = false;
   /** фраза звучит — остальным звукам стоит отступить */
   onSpeaking: (on: boolean) => void = () => undefined;
 
@@ -21,18 +22,23 @@ export class Speaker {
     private readonly loudness: () => number,
   ) {}
 
-  /** Загрузить запись заранее: фраза зазвучит вместе с вопросом */
-  prepare(text: string): void {
-    if (this.loudness() > 0) void this.record(text);
+  /** Голоса не будет: звук выключен или озвучку запретили */
+  get mute(): boolean {
+    return this.refused || this.loudness() <= 0;
   }
 
-  /** Произнести; новая фраза обрывает старую. `false` — услышать её нельзя */
-  async speak(text: string): Promise<boolean> {
+  /** Загрузить запись заранее: фраза зазвучит вместе с вопросом */
+  prepare(text: string): void {
+    if (!this.mute) void this.record(text);
+  }
+
+  /** Произнести; новая фраза обрывает старую. 'silent' — услышать её нельзя, 'tap' — нужен жест */
+  async speak(text: string): Promise<'spoken' | 'silent' | 'tap'> {
     this.stop();
-    if (this.loudness() <= 0) return false;
+    if (this.mute) return 'silent';
     const mine = ++this.ticket;
     const buffer = await this.record(text);
-    if (mine !== this.ticket) return true;
+    if (mine !== this.ticket) return 'spoken';
     this.onSpeaking(true);
     try {
       if (buffer) {
@@ -40,16 +46,20 @@ export class Speaker {
           const stop = this.mixer.say(buffer, resolve);
           this.cut = () => (stop(), resolve());
         });
-        return true;
+        return 'spoken';
       }
       for (const voice of [this.api.voice, this.browser]) {
         if (!voice) continue;
         this.cut = () => voice.stop();
         const how = await voice.say(text);
-        if (mine !== this.ticket || how === 'spoken') return true;
-        if (how === 'refused') return false;
+        if (mine !== this.ticket) return 'spoken';
+        if (how === 'spoken' || how === 'tap') return how;
+        if (how === 'refused') {
+          this.refused = true;
+          break;
+        }
       }
-      return false;
+      return 'silent';
     } finally {
       if (mine === this.ticket) this.quiet();
     }
@@ -106,7 +116,7 @@ function browserVoice(loudness: () => number): LiveVoice | null {
         }, balance.voice.silentMs);
         u.onstart = () => clearTimeout(silent);
         u.onend = () => (clearTimeout(silent), resolve('spoken'));
-        u.onerror = () => (clearTimeout(silent), resolve('failed'));
+        u.onerror = (e) => (clearTimeout(silent), resolve(e.error === 'not-allowed' ? 'tap' : 'failed'));
         synth.speak(u);
       }),
     stop: () => synth.cancel(),

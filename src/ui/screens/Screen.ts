@@ -81,7 +81,7 @@ export class ScreenHost {
     if (e.key !== 'Tab' || !this.now?.root.matches('[role$="dialog"]')) return;
     const list = [
       ...this.now.root.querySelectorAll<HTMLElement>('button:not(:disabled), input, a[href]'),
-    ].filter((n) => n.offsetParent !== null);
+    ].filter((n) => n.offsetParent !== null && !n.closest('[inert]'));
     if (!list.length) return;
     const i = list.indexOf(document.activeElement as HTMLElement);
     const j = e.shiftKey ? (i <= 0 ? list.length - 1 : i - 1) : i < 0 || i === list.length - 1 ? 0 : i + 1;
