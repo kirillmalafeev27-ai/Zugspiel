@@ -272,7 +272,7 @@ D) Er hat vor, am ${i}. Mai früh aufstehen.`);
     }
     return `AUFGABEN\n${tasks.join('\n\n')}\n\nLÖSUNGEN\n${keys.join('\n')}`;
   };
-  type Sample = (prompt: string) => Promise<{ text: string; truncated: boolean }>;
+  type Sample = (prompt: string, o: unknown) => Promise<{ text: string; truncated: boolean }>;
   const bridge = (sample: Sample | null, tts: unknown = null) =>
     ({ use: (name: string) => Promise.resolve(name === 'sample' ? sample : tts) }) as never;
   const request: QuizRequest = {
@@ -299,6 +299,14 @@ D) Er hat vor, am ${i}. Mai früh aufstehen.`);
     for (const q of got) expect(q.options[q.correct]).toMatch(/aufzustehen/);
     expect(prompts[0]).toContain('Infinitiv mit zu');
     expect(prompts[0]).toContain('B1');
+  });
+
+  it('ответ не разобрать — следующая попытка спрашивает заново, а не берёт сохранённый', async () => {
+    const sample = vi.fn(() => Promise.resolve({ text: 'Gern! Hier sind die Aufgaben:', truncated: true }));
+    const api = claudeApi(bridge(sample));
+    for (let i = 0; i < 2; i++) await expect(api.generate(request)).rejects.not.toBeInstanceOf(QuizOffline);
+    expect(sample).toHaveBeenCalledTimes(2);
+    for (const call of sample.mock.calls as unknown[][]) expect(call[1]).toEqual({ cache: false });
   });
 
   it('не разрешили или лимит исчерпан — источник закрыт, и видно почему', async () => {

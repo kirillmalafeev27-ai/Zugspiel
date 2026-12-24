@@ -6,7 +6,7 @@ import { QuizOffline, type AiStatus, type LiveVoice, type QuizApi } from './quiz
  * проверка ответа — те же, что на сервере. Отдельный хостинг и ключ не нужны. Запросы идут от имени
  * того, кто открыл страницу, и в счёт его лимитов: при первом claude.ai сам спрашивает разрешение.
  */
-type Sample = (prompt: string) => Promise<{ text: string; truncated: boolean }>;
+type Sample = (prompt: string, o: { cache: boolean }) => Promise<{ text: string; truncated: boolean }>;
 interface Tts {
   speak(text: string, o: { language: string; rate?: number }): Promise<unknown>;
   stop(): Promise<void>;
@@ -54,7 +54,8 @@ export function claudeApi(bridge: Bridge): QuizApi {
     const claude = await sample;
     if (!claude) throw new QuizOffline('Claude на этой странице недоступен', false);
     try {
-      const { text } = await claude(prompt);
+      // без `cache: false` тот же запрос пять минут возвращал бы прежний ответ, даже если в нём брак
+      const { text } = await claude(prompt, { cache: false });
       why = undefined;
       return text;
     } catch (e) {
