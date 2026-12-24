@@ -162,6 +162,8 @@ export class QuestionPanel {
     }
     this.grid.dataset.count = '4';
     this.fit();
+    // бруски могли сменить размер — доски под них
+    this.onResize();
   }
 
   show(q: Question): void {

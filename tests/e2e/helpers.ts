@@ -126,9 +126,24 @@ export async function startRound(page: Page): Promise<void> {
   await page.click('.menu .btn--big');
   await page.waitForSelector('.intro');
   await expect(page.locator('.question__prompt')).toHaveText('Приготовься…');
+  await expect.poll(() => misdressed(page, '.question')).toEqual([]);
   await page.click('.intro');
   await roundIsOn(page);
 }
+
+/** Элементы внутри `root`, на которых доска испечена не под их нынешний размер */
+export const misdressed = (page: Page, root: string): Promise<string[]> =>
+  page.evaluate((selector) => {
+    const box = document.querySelector<HTMLElement>(selector)!;
+    const boards = [box, ...box.querySelectorAll<HTMLElement>('[data-skin]')].filter((n) => n.dataset.skin);
+    return boards.flatMap((n) => {
+      const [w, h, skin] = [n.offsetWidth, n.offsetHeight, n.dataset.skin!];
+      const worn = n.dataset[`worn${skin.replace(/[^a-z]/g, '')}`] ?? '';
+      return w < 4 || worn.startsWith(`${skin}:${w}x${h}@`)
+        ? []
+        : [`${n.className}: доска ${worn}, а нужно ${w}x${h}`];
+    });
+  }, root);
 
 export const roundIsOn = (page: Page): Promise<unknown> =>
   page.waitForFunction(() => {

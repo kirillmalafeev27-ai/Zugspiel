@@ -4,6 +4,7 @@ import {
   answer,
   aim,
   fakeServer,
+  misdressed,
   openGame,
   outside,
   pulses,
@@ -29,6 +30,7 @@ const kinds = (page: Page): Promise<string> =>
 async function fly(page: Page): Promise<void> {
   await page.click('.menu .btn--big');
   await page.waitForSelector('.intro');
+  await expect.poll(() => misdressed(page, '.question')).toEqual([]);
   await page.click('.intro');
 }
 
@@ -310,7 +312,7 @@ for (const [w, h] of [...SIZES, [667, 375] as const])
       const root = document.querySelector<HTMLElement>('.topics');
       return root && root.style.visibility !== 'hidden';
     });
-    /** Что вылезло из карточки или одето не по размеру */
+    /** Что вылезло из карточки */
     const misfits = (): Promise<string[]> =>
       page.evaluate(() => {
         const out: string[] = [];
@@ -335,22 +337,20 @@ for (const [w, h] of [...SIZES, [667, 375] as const])
           if (r.left < b.left + 5 || r.right > b.right - 5)
             out.push(`«${n.textContent}» не помещается на кнопку`);
         }
-        for (const n of [card, ...card.querySelectorAll<HTMLElement>('[data-skin]')]) {
-          const skin = n.dataset.skin!;
-          const worn = n.dataset[`worn${skin.replace(/[^a-z]/g, '')}`] ?? '';
-          if (n.offsetWidth >= 4 && !worn.startsWith(`${skin}:${n.offsetWidth}x${n.offsetHeight}@`))
-            out.push(`${n.className}: доска ${worn}, а нужно ${n.offsetWidth}x${n.offsetHeight}`);
-        }
         return out;
       });
-    await expect.poll(misfits, { timeout: 8000 }).toEqual([]);
+    const wrong = async (): Promise<string[]> => [
+      ...(await misfits()),
+      ...(await misdressed(page, '.topics__card')),
+    ];
+    await expect.poll(wrong, { timeout: 8000 }).toEqual([]);
     // подпись появилась при открытом экране — доски перепеклись
     await page.evaluate(() => {
       const note = document.querySelector<HTMLElement>('.topics__note')!;
       note.textContent = 'Подпись, которая пришла позже и заняла две строки: доскам пора сменить размер.';
       note.hidden = false;
     });
-    await expect.poll(misfits, { timeout: 8000 }).toEqual([]);
+    await expect.poll(wrong, { timeout: 8000 }).toEqual([]);
     expect(errors).toEqual([]);
   });
 
@@ -378,6 +378,7 @@ for (const [w, h] of SIZES)
       page,
       FORMATS.find((q) => q.format === 'dialog')!,
     );
+    await expect.poll(() => misdressed(page, '.question')).toEqual([]);
     await page.screenshot({ path: `tests/e2e/.shots/task-${w}x${h}.png` });
     expect(errors).toEqual([]);
   });
