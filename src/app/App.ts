@@ -541,7 +541,10 @@ export class App {
     if (!art || !quiz.topics || this.busy) return;
     this.press();
     const px = this.trainPx;
-    await art.topics(px);
+    const status = quiz.topics.api.status();
+    // подпись об источнике меняет размер карточки, поэтому она должна успеть к показу
+    const enough = new Promise((r) => setTimeout(r, balance.ai.statusGlanceMs));
+    await Promise.all([art.topics(px), Promise.race([status, enough])]);
     if (this.mode !== 'menu') return;
     const decide = (config: QuizConfig | null): void => {
       quiz.choose(config);
@@ -556,7 +559,7 @@ export class App {
       art,
       px,
       initial: quiz.config,
-      status: quiz.topics.api.status(),
+      status,
       go: go !== null,
       calm: this.settings.now.calm,
       sound: {
@@ -748,7 +751,7 @@ export class App {
 
   /** Масштаб состава из тем: CSS-пикселей в единице модели */
   private get trainPx(): number {
-    return this.layout.compact ? 76 : this.layout.landscape ? 100 : 94;
+    return this.layout.compact ? 76 : this.layout.landscape ? 128 : 94;
   }
 
   /** Что выбрал игрок — строка на билете */

@@ -21,6 +21,16 @@ export interface SimOptions {
   allowance?: number;
 }
 
+/** Чем задания генератора отличаются от вопросов банка для часов: думают дольше и неровнее */
+export const taskSide = (
+  medianSec: number,
+): Pick<SimOptions, 'medianSec' | 'sigma' | 'wrongSec' | 'allowance'> => ({
+  medianSec,
+  sigma: balance.sim.sigmaTask,
+  wrongSec: balance.question.wrongTaskMs / 1000,
+  allowance: balance.paceTask.allowance,
+});
+
 export interface SimReport {
   win: number;
   two: number;

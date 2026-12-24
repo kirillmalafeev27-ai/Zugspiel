@@ -250,3 +250,27 @@ export const spills = (page: Page, least = 12): Promise<string[]> =>
     if (Math.min(...sizes) < Math.max(...sizes) * 0.72) out.push(`${current!.id}: буквы ${sizes.join(', ')}`);
     return out;
   }, least);
+
+/** Кнопки, которые вылезли за экран */
+export const outside = (page: Page, scope: string): Promise<string[]> =>
+  page.evaluate(
+    (s) =>
+      [...document.querySelectorAll(`${s} button`)]
+        .filter((b) => (b as HTMLElement).offsetParent !== null)
+        .flatMap((b) => {
+          const r = b.getBoundingClientRect();
+          const ok = r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
+          return ok || r.width === 0 ? [] : [`${b.className} ${JSON.stringify(r)}`];
+        }),
+    scope,
+  );
+
+/** Бесконечные анимации интерфейса: пульсация и покачивание */
+export const pulses = (page: Page): Promise<number> =>
+  page.evaluate(
+    () =>
+      document
+        .getAnimations()
+        .filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations === Infinity)
+        .length,
+  );

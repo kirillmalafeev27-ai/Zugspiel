@@ -4,10 +4,12 @@
  *   npm run sim                                  — все уровни, все боты
  *   npm run sim -- --level 4 --runs 2000         — один уровень
  *   npm run sim -- --bot careful --p 0.65 --median 8
+ *   npm run sim -- --compare                     — вопросы банка против заданий от ИИ
  */
+import { balance } from '../src/config/balance';
 import { levels, levelById } from '../src/config/levels';
 import { BOTS, type BotKind } from '../src/core/bots';
-import { runMany, type SimReport } from './simCore';
+import { runMany, taskSide, type SimReport } from './simCore';
 
 const arg = (name: string): string | undefined => {
   const i = process.argv.indexOf(`--${name}`);
@@ -29,6 +31,38 @@ const NAMES: Record<BotKind, string> = {
   greedy: 'жадный',
   frontOnly: 'только перед паровозом',
 };
+
+/** Раунд на заданиях должен быть не труднее и не легче, чем на словах: меняется только длина */
+function compare(): void {
+  const { tMedByLevel, allowance } = balance.paceTask;
+  const task = Number(arg('median') ?? tMedByLevel.B1);
+  console.log(
+    `Раундов: ${runs}, p = ${p}. Банк: медиана 5 с. Задания: ${task} с, запас темпа ${allowance}\n`,
+  );
+  console.log(
+    ['Ур.', 'Бот'.padEnd(12), 'банк ★ / ★★★', 'задания ★ / ★★★', 'минут: банк / задания'].join(' | '),
+  );
+  for (const cfg of list)
+    for (const bot of ['careful', 'greedy'] as const) {
+      const words = runMany(cfg, bot, { runs, p, seed, medianSec: 5 });
+      const tasks = runMany(cfg, bot, { runs, p, seed, ...taskSide(task) });
+      const both = (r: SimReport): string => `${pct(r.win)} / ${pct(r.three)}`;
+      const min = (r: SimReport): string => (r.seconds / 60).toFixed(1).padStart(4);
+      console.log(
+        [
+          (cfg.endless ? '∞' : String(cfg.id)).padEnd(3),
+          NAMES[bot].padEnd(12),
+          both(words).padEnd(12),
+          both(tasks).padEnd(15),
+          `${min(words)} / ${min(tasks)}`,
+        ].join(' | '),
+      );
+    }
+}
+if (process.argv.includes('--compare')) {
+  compare();
+  process.exit();
+}
 
 console.log(`Раундов: ${runs}, p = ${p}, медиана ответа ${median} с\n`);
 console.log(

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { balance } from '../src/config/balance';
 import { levelById } from '../src/config/levels';
-import { runMany } from '../tools/simCore';
+import { runMany, taskSide } from '../tools/simCore';
 
 /**
  * Быстрая проверка целей баланса (план 14.5). Прогоны короче, чем в `npm run sim`,
@@ -47,5 +48,13 @@ describe('баланс (план 14.5)', () => {
     const weak = runMany(cfg, 'careful', { ...opt, p: 0.65 }).win;
     expect(strong).toBeGreaterThan(0.88);
     expect(weak).toBeLessThan(0.72 + NOISE);
+  });
+
+  // над заданием от ИИ думают втрое дольше и неровнее, но раунд от этого не становится труднее
+  it.each([1, 3, 5])('уровень %i: на заданиях от ИИ побед столько же, сколько на словах', (id) => {
+    const cfg = levelById(id);
+    const words = runMany(cfg, 'careful', opt);
+    const tasks = runMany(cfg, 'careful', { ...opt, ...taskSide(balance.paceTask.tMedByLevel.B1) });
+    expect(Math.abs(tasks.win - words.win)).toBeLessThan(0.03 + NOISE);
   });
 });

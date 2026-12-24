@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { aim, answer, openGame, startRound } from './helpers';
+import { expect, test } from '@playwright/test';
+import { aim, answer, openGame, outside, startRound } from './helpers';
 
 const SIZES = [
   { w: 360, h: 640, cell: 39.9, bar: 40, touch: true },
@@ -8,20 +8,6 @@ const SIZES = [
   { w: 1280, h: 720, cell: 44, bar: 56, touch: false },
   { w: 1920, h: 1080, cell: 44, bar: 56, touch: false },
 ];
-
-/** Кнопки, которые вылезли за экран */
-const outside = (page: Page, scope: string): Promise<string[]> =>
-  page.evaluate(
-    (s) =>
-      [...document.querySelectorAll(`${s} button`)]
-        .filter((b) => (b as HTMLElement).offsetParent !== null)
-        .flatMap((b) => {
-          const r = b.getBoundingClientRect();
-          const ok = r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
-          return ok || r.width === 0 ? [] : [`${b.className} ${JSON.stringify(r)}`];
-        }),
-    scope,
-  );
 
 for (const { w, h, cell, bar, touch } of SIZES)
   test.describe(`${w}×${h}`, () => {

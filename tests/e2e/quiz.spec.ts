@@ -1,6 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { QuizConfig } from '../../src/shared/questions/topics';
-import { answer, aim, fakeServer, openGame, roundIsOn, showQuestion, snapshot, spills } from './helpers';
+import {
+  answer,
+  aim,
+  fakeServer,
+  openGame,
+  outside,
+  pulses,
+  roundIsOn,
+  showQuestion,
+  snapshot,
+  spills,
+} from './helpers';
 import { FORMATS, HARD, LISTENING } from './tasks';
 
 const B1: QuizConfig = {
@@ -95,6 +106,42 @@ test('первое «Играть» предлагает темы: они еду
   await expect(page.locator('.ticket')).toContainText('B1 · Perfekt, Dativ', { timeout: 30_000 });
   await page.reload();
   await expect(page.locator('.ticket')).toContainText('B1 · Perfekt, Dativ', { timeout: 60_000 });
+  expect(errors).toEqual([]);
+});
+
+test('с клавиатуры и без лишнего движения: темы выбраны, состав стоит, фокус не теряется', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const server = await fakeServer(page, { ready: true, hold: true });
+  const errors = await openGame(page, { served: true });
+  await page.keyboard.press('Tab');
+  await page.locator('.ticket').focus();
+  await page.keyboard.press('Enter');
+  // «Готово» ещё недоступна, поэтому фокус получает сам экран: его название прочтут вслух
+  await expect(page.getByRole('dialog', { name: 'Вопросы' })).toBeFocused();
+  await page.getByRole('button', { name: 'Падежи, артикли, местоимения' }).focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Artikel', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.wagon__label')).toHaveText(['Artikel']);
+  expect(await pulses(page)).toBe(0);
+  await page.getByRole('button', { name: 'Готово' }).focus();
+  await page.keyboard.press('Enter');
+
+  const play = page.getByRole('button', { name: 'Играть' });
+  await expect(play).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.intro');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.brew .wagon__label')).toHaveText(['Artikel']);
+  expect(await pulses(page)).toBe(0);
+  await expect(page.locator('.brew')).toBeFocused();
+  // дождаться заданий можно и не сидя здесь: Esc возвращает в меню
+  await page.keyboard.press('Escape');
+  await expect(play).toBeFocused({ timeout: 30_000 });
+  server.release();
   expect(errors).toEqual([]);
 });
 
@@ -240,12 +287,70 @@ D) Er hat vor, am ${day}. Mai früh aufstehen.`;
   expect(errors).toEqual([]);
 });
 
-for (const [w, h] of [
+const SIZES = [
   [360, 640],
   [390, 844],
   [844, 390],
   [1280, 800],
-] as const)
+] as const;
+
+for (const [w, h] of [...SIZES, [667, 375] as const])
+  test(`меню с билетом и экран тем помещаются, доски — по мерке, ${w}×${h}`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await fakeServer(page, { ready: true });
+    const errors = await openGame(page, { served: true });
+    await page.waitForTimeout(900);
+    expect(await outside(page, '.menu')).toEqual([]);
+    await page.click('.menu .btn--big');
+    await page.waitForFunction(() => {
+      const root = document.querySelector<HTMLElement>('.topics');
+      return root && root.style.visibility !== 'hidden';
+    });
+    /** Что вылезло из карточки или одето не по размеру */
+    const misfits = (): Promise<string[]> =>
+      page.evaluate(() => {
+        const out: string[] = [];
+        const card = document.querySelector<HTMLElement>('.topics__card')!;
+        const { left, right, top, bottom } = card.getBoundingClientRect();
+        if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight)
+          out.push('карточка за экраном');
+        // листать можно комод и состав, остальное видно целиком
+        for (const n of card.querySelectorAll<HTMLElement>(
+          '.topics__head, .diorama, .topics__level, .topics__foot, .topics__foot .btn, .topics__note',
+        )) {
+          const r = n.getBoundingClientRect();
+          if (r.width === 0) continue;
+          if (r.left < left + 8 || r.right > right - 8 || r.top < top + 8 || r.bottom > bottom - 8)
+            out.push(`${n.className}: вылез за карточку`);
+        }
+        // у досок есть тени, поэтому слова на кнопке меряются сами по себе
+        for (const n of card.querySelectorAll<HTMLElement>('.topics__foot .btn > :not(.skin)')) {
+          const r = n.getBoundingClientRect();
+          const b = n.parentElement!.getBoundingClientRect();
+          if (r.width === 0) continue;
+          if (r.left < b.left + 5 || r.right > b.right - 5)
+            out.push(`«${n.textContent}» не помещается на кнопку`);
+        }
+        for (const n of [card, ...card.querySelectorAll<HTMLElement>('[data-skin]')]) {
+          const skin = n.dataset.skin!;
+          const worn = n.dataset[`worn${skin.replace(/[^a-z]/g, '')}`] ?? '';
+          if (n.offsetWidth >= 4 && !worn.startsWith(`${skin}:${n.offsetWidth}x${n.offsetHeight}@`))
+            out.push(`${n.className}: доска ${worn}, а нужно ${n.offsetWidth}x${n.offsetHeight}`);
+        }
+        return out;
+      });
+    await expect.poll(misfits, { timeout: 8000 }).toEqual([]);
+    // подпись появилась при открытом экране — доски перепеклись
+    await page.evaluate(() => {
+      const note = document.querySelector<HTMLElement>('.topics__note')!;
+      note.textContent = 'Подпись, которая пришла позже и заняла две строки: доскам пора сменить размер.';
+      note.hidden = false;
+    });
+    await expect.poll(misfits, { timeout: 8000 }).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+for (const [w, h] of SIZES)
   test(`все форматы заданий помещаются на доски, ${w}×${h}`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
     await fakeServer(page, { ready: true });

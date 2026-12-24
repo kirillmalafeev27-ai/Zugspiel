@@ -24,6 +24,10 @@ export class ScreenHost {
   /** последним был нажат не палец, а клавиша: тогда фокус сразу виден на главном действии */
   byKeyboard = false;
   private now: Screen | null = null;
+  /** элемент вырос или сжался (появилась подпись, сменился текст) — доска печётся заново по мерке */
+  private readonly sizes = new ResizeObserver(() => {
+    if (this.now) void this.skins()?.dress(this.now.root);
+  });
   onChange: (s: Screen | null) => void = () => undefined;
 
   constructor(
@@ -52,11 +56,15 @@ export class ScreenHost {
     await this.skins()?.dress(s.root);
     if (this.now !== s) return;
     s.root.style.visibility = '';
+    for (const n of s.root.querySelectorAll('[data-skin]')) this.sizes.observe(n);
     // анимации появления начинаются вместе с экраном, а не пока доски пекутся
     restart(s.root);
     s.visible?.();
     s.root.tabIndex = -1;
-    if (!this.busyElsewhere) ((this.byKeyboard && s.focus) || s.root).focus({ preventScroll: true });
+    if (this.busyElsewhere) return;
+    // главное действие может быть ещё недоступно: тогда фокус получает сам экран
+    const main = this.byKeyboard && !s.focus?.matches(':disabled') ? s.focus : null;
+    (main ?? s.root).focus({ preventScroll: true });
   }
 
   /** Игрок печатает в другом месте чужой страницы: фокус у него не отбираем */
@@ -69,6 +77,7 @@ export class ScreenHost {
     const old = this.now;
     if (!old) return;
     this.now = null;
+    this.sizes.disconnect();
     old.closed?.();
     old.root.classList.add('is-leaving');
     old.root.inert = true;

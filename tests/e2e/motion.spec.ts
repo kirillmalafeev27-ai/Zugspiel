@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { aim, answer, openGame, startRound } from './helpers';
+import { aim, answer, openGame, pulses, startRound } from './helpers';
 
 declare global {
   interface Window {
@@ -19,16 +19,6 @@ const watchCamera = (page: Page): Promise<void> =>
     look();
   });
 const positions = (page: Page): Promise<number> => page.evaluate(() => window.cameraAt.size);
-
-/** Бесконечные анимации интерфейса: пульсация и покачивание */
-const pulses = (page: Page): Promise<number> =>
-  page.evaluate(
-    () =>
-      document
-        .getAnimations()
-        .filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations === Infinity)
-        .length,
-  );
 
 for (const calm of [true, false])
   test(
