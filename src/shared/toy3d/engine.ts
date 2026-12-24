@@ -321,7 +321,7 @@ export class ToyEngine {
       bound.set([...j.center, j.radius], i * 4);
       const s = b.shade[i];
       if (s && j.shade) {
-        sItem.set([s.x - j.shade.x0, s.y - j.shade.y0, ppu * SHADOW_RES, 0], i * 4);
+        sItem.set([s.x - j.shade.x0, s.y - j.shade.y0, ppu * SHADOW_RES, j.data.max[2]!], i * 4);
         sRect.set([s.x, s.y, s.x + s.w, s.y + s.h], i * 4);
       } else {
         // предмет без тени: прямоугольник нулевой площади
@@ -438,10 +438,13 @@ export class ToyEngine {
     const shadePage =
       sumShade &&
       this.develop(sumShade, b.sW, b.sH, (u) => {
-        const r = this.program('resolveShadow', SCREEN_VERT, RESOLVE_SHADOW_FRAG);
+        const r = this.program('resolveShadow', GROUND_VERT, RESOLVE_SHADOW_FRAG);
         gl.useProgram(r.id);
+        this.setCamera(r, camera, b.sW, b.sH, [0, 0]);
+        gl.uniform4fv(r.u['uItem[0]']!, sItem);
+        gl.uniform4fv(r.u['uRect[0]']!, sRect);
         gl.uniform4f(r.u.uShadowTint!, ...SHADOW_TINT, b.jobs[0]!.item.shadowAlpha ?? 1);
-        u(r);
+        u(r, n);
       });
     b.jobs.forEach((j, i) => {
       const p = b.body[i]!;
@@ -464,7 +467,8 @@ export class ToyEngine {
     t: Target,
     w: number,
     h: number,
-    draw: (use: (p: Program) => void) => void,
+    /** `quads` — рисовать не весь лист, а прямоугольники предметов */
+    draw: (use: (p: Program, quads?: number) => void) => void,
   ): HTMLCanvasElement {
     const { gl } = this;
     this.ensureCanvas(w, h);
@@ -476,9 +480,10 @@ export class ToyEngine {
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.bindVertexArray(null);
-    draw((p) => {
+    draw((p, quads) => {
       this.bindTex(0, t.tex, p.u.uTex);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (quads) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, quads);
+      else gl.drawArrays(gl.TRIANGLES, 0, 3);
     });
     const page = document.createElement('canvas');
     page.width = w;

@@ -265,7 +265,6 @@ export const GROUND_VERT = `${HEAD}${PROJECT}
 uniform vec4 uItem[${MAX_ITEMS}];
 uniform vec4 uRect[${MAX_ITEMS}];
 out vec3 vP;
-out vec2 vPx;
 flat out int vId;
 void main(){
   vec4 it = uItem[gl_InstanceID];
@@ -275,7 +274,6 @@ void main(){
   // точка земли под пикселем: у камеры сверху-сбоку глубина поля сжата на uUp.y
   float sx = (px.x - it.x) / it.z, sy = (it.y - px.y) / it.z;
   vP = vec3(sx, sy / uUp.y, 0.);
-  vPx = px;
   vId = gl_InstanceID;
   gl_Position = project(px, -5.);
 }`;
@@ -283,22 +281,16 @@ void main(){
 export const GROUND_FRAG = `${HEAD}${TILE_SHADOW}
 uniform vec3 uKeyColor;
 ${BAKE_LIGHT}
-uniform vec4 uItem[${MAX_ITEMS}];
-uniform vec4 uRect[${MAX_ITEMS}];
 in vec3 vP;
-in vec2 vPx;
 flat in int vId;
 out vec4 oColor;
 void main(){
-  vec4 rc = uRect[vId];
-  vec2 e = min(vPx - rc.xy, rc.zw - vPx) / (uItem[vId].z * .3);
-  float edge = smoothstep(0., 1., min(e.x, e.y));
   float k = dot(uKeyColor, vec3(.35, .5, .15)) * uKz.z;
   float d = dot(uDomeColor, vec3(.35, .5, .15)) * uDz.z;
   float vk = lit(uKeyMap, vP, uKx, uKy, uKz, vId, .002);
   float vd = lit(uDomeMap, vP, uDx, uDy, uDz, vId, .002);
-  vk = mix(1., vk, edge); vd = mix(1., vd, edge);
-  oColor = vec4(k * vk + d * vd, k + d, 0., 1.);
+  // лампа и комната — врозь: при проявке края у них размываются по-разному
+  oColor = vec4(k * vk, k + d, d * vd, 1.);
 }`;
 
 export const SCREEN_VERT = `${HEAD}
@@ -343,14 +335,39 @@ void main(){
   oColor = vec4(s * a, a);
 }`;
 
+/**
+ * Проявка тени. Свет набран из пары десятков лучей, и каждый оставил на столе свой слепок с резким
+ * краем. Чем выше предмет, тем дальше разошлись слепки, — на столько же и размываются их края. У лампы
+ * это доли миллиметра: её тень остаётся чёткой.
+ */
 export const RESOLVE_SHADOW_FRAG = `${HEAD}
 uniform sampler2D uTex;
 uniform vec4 uShadowTint;
+uniform vec4 uItem[${MAX_ITEMS}];   // z — пикселей в единице, w — высота предмета
+uniform vec4 uRect[${MAX_ITEMS}];
+uniform vec2 uSize;
+flat in int vId;
 out vec4 oColor;
+const int TAPS = 32;
 void main(){
-  vec4 c = texelFetch(uTex, ivec2(gl_FragCoord.xy), 0);
-  if (c.a <= 0.) { oColor = vec4(0.); return; }
-  float a = 1. - c.r / max(c.g, 1e-4);
+  vec4 rc = uRect[vId];
+  // строки в буфере идут снизу вверх; за край своего прямоугольника не выходим — там чужая тень
+  vec2 lo = vec2(rc.x, uSize.y - rc.w), hi = vec2(rc.z, uSize.y - rc.y) - 1.;
+  vec2 at = floor(gl_FragCoord.xy);
+  float unit = uItem[vId].z, tall = uItem[vId].w;
+  float soft = clamp(tall * .6, .05, .42) * unit, crisp = clamp(tall * .09, .008, .07) * unit;
+  float lamp = 0., room = 0., all = 0.;
+  for (int i = 0; i < TAPS; i++) {
+    float t = (float(i) + .5) / float(TAPS), a = float(i) * 2.399963;
+    vec2 d = sqrt(t) * vec2(cos(a), sin(a));
+    lamp += (1. - t) * texelFetch(uTex, ivec2(clamp(round(at + d * crisp), lo, hi)), 0).r;
+    room += (1. - t) * texelFetch(uTex, ivec2(clamp(round(at + d * soft), lo, hi)), 0).b;
+    all += 1. - t;
+  }
+  float a = 1. - (lamp + room) / (all * max(texelFetch(uTex, ivec2(at), 0).g, 1e-4));
+  // к краю листа тень сходит на нет: иначе был бы виден его прямоугольник
+  vec2 e = min(at - lo, hi - at) / (unit * .3);
+  a *= smoothstep(0., 1., min(e.x, e.y));
   a = clamp((a - .012) * 1.02, 0., 1.) * uShadowTint.a;
   oColor = vec4(uShadowTint.rgb * a, a);
 }`;
