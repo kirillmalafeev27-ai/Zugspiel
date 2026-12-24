@@ -1,7 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import bank from '../../src/shared/questions/bank.de.json' with { type: 'json' };
 import type { Question } from '../../src/shared/questions/types';
-import { openGame, showQuestion, startRound } from './helpers';
+import { openGame, showQuestion, spills, startRound } from './helpers';
 
 const LONG = 'Donaudampfschifffahrtsgesellschaftskapitän';
 const make = (id: string, prompt: string, options: string[]): Question => ({
@@ -29,37 +29,6 @@ const hard = [
     'die Geschwindigkeitsbegrenzung',
   ]),
 ];
-
-/** Что вылезло за свою доску: текст меряется настоящими строками, а не рамкой элемента */
-const spills = (page: Page): Promise<string[]> =>
-  page.evaluate(() => {
-    const out: string[] = [];
-    const check = (text: Element, box: Element, name: string): void => {
-      const range = document.createRange();
-      range.selectNodeContents(text);
-      const b = box.getBoundingClientRect();
-      for (const r of range.getClientRects())
-        if (r.left < b.left - 1 || r.right > b.right + 1 || r.top < b.top - 2 || r.bottom > b.bottom + 2)
-          out.push(
-            `${name}: «${text.textContent}» ${Math.round(r.width)}×${Math.round(r.height)} в ${Math.round(b.width)}×${Math.round(b.height)}`,
-          );
-      const size = parseFloat(getComputedStyle(text).fontSize);
-      if (size < 12) out.push(`${name}: «${text.textContent}» мельче 12 px`);
-    };
-    const { current } = window.__train.panel;
-    check(
-      document.querySelector('.question__prompt')!,
-      document.querySelector('.question__sign')!,
-      `${current!.id} задание`,
-    );
-    const bars = [...document.querySelectorAll('.bar')].filter((b) => !(b as HTMLElement).hidden);
-    if (bars.length !== current!.options.length) out.push(`${current!.id}: брусков ${bars.length}`);
-    bars.forEach((b, i) => check(b.querySelector('.bar__text')!, b, `${current!.id} вариант ${i + 1}`));
-    // варианты — ровня: размер букв не подсказывает ответ
-    const sizes = bars.map((b) => parseFloat(getComputedStyle(b.querySelector('.bar__text')!).fontSize));
-    if (Math.min(...sizes) < Math.max(...sizes) * 0.72) out.push(`${current!.id}: буквы ${sizes.join(', ')}`);
-    return out;
-  });
 
 for (const [w, h] of [
   [360, 640],

@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import type { DevTools } from '../../src/app/debug';
+import type { QuizConfig } from '../../src/shared/questions/topics';
 import type { Question } from '../../src/shared/questions/types';
 
 declare global {
@@ -15,6 +16,10 @@ export interface OpenOptions {
   /** с чистого листа: ни звёзд, ни пройденных подсказок */
   fresh?: boolean;
   settings?: Record<string, unknown>;
+  /** что выбрано в «Вопросах»; по умолчанию игрок ещё ничего не решал */
+  quiz?: QuizConfig;
+  /** сервер вопросов тест уже поставил сам */
+  served?: boolean;
 }
 
 /** Ошибки страницы собираются с самого начала: в консоли должно быть пусто */
@@ -29,11 +34,75 @@ export function watchErrors(page: Page): string[] {
   return errors;
 }
 
-/** Открыть игру и дождаться меню */
+/** Блок заданий, как его отдаёт сервер: темы и номера видны в тексте */
+let made = 0;
+const block = (body: { grammarTopic?: string | null }, audio: boolean): unknown[] =>
+  Array.from({ length: 10 }, () => {
+    const n = ++made;
+    return audio
+      ? {
+          text: 'Прослушай немецкое предложение и выбери точный русский перевод.',
+          display: 'Немецкая фраза звучит вслух.',
+          audioText: `Der Zug Nummer ${n} fährt heute später ab.`,
+          options: ['позже', 'раньше', 'завтра', 'вчера'].map((w) => `Поезд ${n} сегодня отправится ${w}.`),
+          correct: 0,
+        }
+      : {
+          format: 'luecke',
+          text: 'Выбери правильный вариант.',
+          display: `${body.grammarTopic} ${n}: Der Zug ___ um acht Uhr ab.`,
+          options: ['fährt', 'fahrt', 'fahren', 'gefahren'],
+          correct: 0,
+        };
+  });
+
+export interface FakeServer {
+  /** что просили у генератора */
+  asked: Record<string, unknown>[];
+  /** отпустить задержанные ответы */
+  release: () => void;
+}
+/**
+ * Сервер вопросов понарошку: настоящий зависел бы от ключа в окружении. `ready` — есть ли ключ,
+ * `hold` — задания «сочиняются», пока их не отпустят, `voice` — запись фразы для аудирования.
+ */
+export async function fakeServer(
+  page: Page,
+  o: { ready?: boolean; hold?: boolean; voice?: Buffer; missing?: boolean } = {},
+): Promise<FakeServer> {
+  const asked: Record<string, unknown>[] = [];
+  let release: () => void = () => undefined;
+  const gate = o.hold ? new Promise<void>((r) => (release = r)) : Promise.resolve();
+  await page.route('**/api/**', async (route) => {
+    const url = route.request().url();
+    if (o.missing) return route.fulfill({ status: 404, body: '' });
+    if (url.endsWith('/status'))
+      return route.fulfill({ json: { ok: true, generationConfigured: o.ready ?? false } });
+    if (url.endsWith('/tts'))
+      return o.voice
+        ? route.fulfill({ contentType: 'audio/wav', body: o.voice })
+        : route.fulfill({ status: 503, json: { error: 'нет ключа' } });
+    const body = route.request().postDataJSON() as { grammarTopic?: string | null };
+    asked.push(body);
+    await gate;
+    // страница могла уже закрыться
+    await route
+      .fulfill(
+        o.ready
+          ? { json: { questions: block(body, url.includes('audio')) } }
+          : { status: 503, json: { error: 'нет ключа' } },
+      )
+      .catch(() => undefined);
+  });
+  return { asked, release: () => release() };
+}
+
+/** Открыть игру и дождаться меню. Без `fakeServer` генерации «нет»: вопросы — встроенные */
 export async function openGame(page: Page, o: OpenOptions = {}): Promise<string[]> {
   const errors = watchErrors(page);
+  if (!o.served) await fakeServer(page);
   await page.addInitScript(
-    ([fresh, lessons, settings]) => {
+    ([fresh, lessons, settings, quiz]) => {
       if (localStorage.getItem('test:seeded')) return;
       localStorage.setItem('test:seeded', '1');
       if (!fresh)
@@ -42,8 +111,9 @@ export async function openGame(page: Page, o: OpenOptions = {}): Promise<string[
           JSON.stringify({ levels: { 1: { stars: 1, bestMs: null } }, streak: 0, bestStreak: 0, lessons }),
         );
       if (settings) localStorage.setItem('train:settings', JSON.stringify(settings));
+      if (quiz) localStorage.setItem('train:quiz', JSON.stringify({ chosen: true, config: quiz }));
     },
-    [o.fresh ?? false, ALL_LESSONS, o.settings ?? null] as const,
+    [o.fresh ?? false, ALL_LESSONS, o.settings ?? null, o.quiz ?? null] as const,
   );
   await page.goto(`/?samples=2&seed=${o.seed ?? 3}&level=${o.level ?? 1}`);
   await page.waitForSelector('.menu .btn--big', { timeout: 60_000 });
@@ -147,3 +217,36 @@ export async function aim(page: Page): Promise<boolean> {
 /** Показать свой вопрос вместо очередного */
 export const showQuestion = (page: Page, q: Question): Promise<void> =>
   page.evaluate((x) => window.__train.panel.show(x), q);
+
+/** Что вылезло за свою доску: текст меряется настоящими строками, а не рамкой элемента */
+export const spills = (page: Page, least = 12): Promise<string[]> =>
+  page.evaluate((min) => {
+    const out: string[] = [];
+    const { current } = window.__train.panel;
+    const check = (text: Element, box: Element, name: string): void => {
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const b = box.getBoundingClientRect();
+      for (const r of range.getClientRects())
+        if (r.left < b.left - 1 || r.right > b.right + 1 || r.top < b.top - 2 || r.bottom > b.bottom + 2)
+          out.push(
+            `${name}: «${text.textContent}» ${Math.round(r.width)}×${Math.round(r.height)} в ${Math.round(b.width)}×${Math.round(b.height)}`,
+          );
+      const size = parseFloat(getComputedStyle(text).fontSize);
+      if (size < min) out.push(`${name}: «${text.textContent}» мельче ${min} px`);
+    };
+    // материал, который листается, вылезает по праву
+    if (!document.querySelector('.question__sheet.is-long'))
+      check(
+        document.querySelector('.question__prompt')!,
+        document.querySelector('.question__sign')!,
+        `${current!.id} задание`,
+      );
+    const bars = [...document.querySelectorAll('.bar')].filter((b) => !(b as HTMLElement).hidden);
+    if (bars.length !== current!.options.length) out.push(`${current!.id}: брусков ${bars.length}`);
+    bars.forEach((b, i) => check(b.querySelector('.bar__text')!, b, `${current!.id} вариант ${i + 1}`));
+    // варианты — ровня: размер букв не подсказывает ответ
+    const sizes = bars.map((b) => parseFloat(getComputedStyle(b.querySelector('.bar__text')!).fontSize));
+    if (Math.min(...sizes) < Math.max(...sizes) * 0.72) out.push(`${current!.id}: буквы ${sizes.join(', ')}`);
+    return out;
+  }, least);
