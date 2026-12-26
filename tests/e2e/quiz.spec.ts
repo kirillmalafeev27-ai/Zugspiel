@@ -14,7 +14,7 @@ import {
   spills,
   watchSign,
 } from './helpers';
-import { FORMATS, HARD, LISTENING } from './tasks';
+import { FORMATS, HARD, LISTENING, SHORT } from './tasks';
 
 const B1: QuizConfig = {
   level: 'B1',
@@ -362,7 +362,7 @@ for (const [w, h] of SIZES)
     await fly(page);
     await roundIsOn(page);
     const bad: string[] = [];
-    for (const q of [...FORMATS, ...HARD, LISTENING]) {
+    for (const q of [...FORMATS, ...HARD, LISTENING, SHORT]) {
       await showQuestion(page, q);
       bad.push(...(await spills(page, 11)));
       // листать материал приходится только в самом трудном случае на самом тесном экране
@@ -373,6 +373,12 @@ for (const [w, h] of SIZES)
       );
       if (bar < 33.5) bad.push(`${q.id}: брусок ${bar}`);
     }
+    // последним показан вариант из трёх коротких слов: место на вторую строку есть, мельчить незачем
+    const letters = await page.evaluate(() => {
+      const size = (n: Element): number => parseFloat(getComputedStyle(n).fontSize);
+      return Math.min(...[...document.querySelectorAll('.bar:not([hidden]) .bar__text')].map(size));
+    });
+    if (letters < 17) bad.push(`${SHORT.id}: буквы ${letters}`);
     expect(bad).toEqual([]);
     await showQuestion(
       page,

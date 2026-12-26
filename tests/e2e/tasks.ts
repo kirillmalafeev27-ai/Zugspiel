@@ -33,6 +33,13 @@ export const LISTENING: Question = task('audio', {
   optionsLang: 'ru',
 });
 
+/** Три коротких слова: в одну строку они мелкие, а в две — крупные */
+export const SHORT: Question = task('schilder', {
+  format: 'luecke',
+  prompt: 'Der Bus ist schon abgefahren; deshalb müssen wir ___ bis zum Bahnhof folgen.',
+  options: ['den roten Schildern', 'der roten Schilder', 'die roten Schilder', 'des roten Schildes'],
+});
+
 export const HARD: Question[] = [
   task('verbindung-c1', {
     format: 'verbindung',

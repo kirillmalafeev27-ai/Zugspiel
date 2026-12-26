@@ -357,6 +357,9 @@ describe('текст задания', () => {
     );
     expect(show('Gestern (1) ___ sie (2) ___.', 'gefahren')).toBeUndefined();
     expect(show('Ohne Lücke.', 'geht')).toBeUndefined();
+    // вариант — всё предложение целиком: с ним начало прозвучало бы дважды
+    expect(show('Die Forscherin ___. (haben/zeigen)', 'Die Forscherin hat alles gezeigt.')).toBeUndefined();
+    expect(show('— Was tun?\n— Ich ___ lieber.', 'warte')).toBe('— Was tun?\n— Ich [warte] lieber.');
   });
 
   it('части предложения становятся кубиками, вступление — строкой', () => {

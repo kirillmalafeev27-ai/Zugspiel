@@ -41,6 +41,8 @@ const CUTS = {
 } as const;
 /** Удобный размер букв: материал и варианты сравниваются с ним, чтобы не ущемить ни тех, ни других */
 const COZY = { sheet: 17, bars: 15, line: 14, body: 283 } as const;
+/** Лишняя строка в коротком варианте окупается, если без неё буквы мельче этой доли */
+const WORTH_A_LINE = 0.75;
 
 /**
  * Панель вопроса — общая для серии (план 11.2). Сама решает только вид и часы: сколько игрок думал
@@ -385,19 +387,33 @@ export class QuestionPanel {
     if (!shown.length || !this.question) return COZY.bars;
     const room = innerSize(shown[0]!.root);
     const max = clampTo(shown[0]!.root.clientHeight * (stack ? 0.42 : 0.36), 15, stack ? 20 : 23);
-    const fit = (white: string, wrap: string, min: number): number => {
-      for (const { text } of shown) Object.assign(text.style, { whiteSpace: white, overflowWrap: wrap });
-      return largest(min, max, (s) => {
-        for (const b of shown) b.text.style.fontSize = `${s}px`;
-        return shown.every(({ text }) => text.scrollWidth <= room.w + 1 && text.offsetHeight <= room.h + 1);
-      });
+    /** Надеть этот размер и посмотреть, влезло ли — и не заняло ли больше `lines` строк */
+    const wear = (size: number, lines: number, wrap: string): boolean => {
+      const white = lines === 1 ? 'nowrap' : '';
+      for (const { text } of shown)
+        Object.assign(text.style, { whiteSpace: white, overflowWrap: wrap, fontSize: `${size}px` });
+      const h = Math.min(room.h + 1, size * (lines + 0.5));
+      return shown.every(({ text }) => text.scrollWidth <= room.w + 1 && text.offsetHeight <= h);
     };
-    // фразы, которые отличаются одной деталью, проще сравнить, когда каждая — в одну строку
-    const line = fit('nowrap', '', COZY.line - 1);
-    if (line >= COZY.line) return line;
+    const fit = (min: number, lines = Infinity, wrap = 'normal'): number =>
+      largest(min, max, (s) => wear(s, lines, wrap));
+    if (stack) {
+      // фразы, которые отличаются одной деталью, проще сравнить, когда каждая — в одну строку
+      const line = fit(COZY.line - 1, 1);
+      if (line >= COZY.line) return line;
+    }
     // длинное слово лучше чуть мельче, но целиком; рвётся оно, только если иначе никак
-    let size = fit('', 'normal', 11);
-    if (shown.some(({ text }) => text.scrollWidth > room.w + 1)) size = fit('', '', 11);
+    let size = fit(11);
+    if (shown.some(({ text }) => text.scrollWidth > room.w + 1)) size = fit(11, Infinity, '');
+    else if (!stack) {
+      // коротким вариантам хватает и высоты: строк — как можно меньше, но не ценой мелких букв
+      const enough = Math.max(Math.ceil(size * WORTH_A_LINE), Math.min(size, COZY.line));
+      for (const lines of [1, 2]) {
+        const fewer = fit(enough - 1, lines);
+        if (fewer >= enough) return fewer;
+      }
+      wear(size, Infinity, 'normal');
+    }
     // не влезли и самые мелкие буквы — такая раскладка хуже любой, где влезли
     const over = Math.max(
       ...shown.map(({ text }) => Math.max(text.offsetHeight / room.h, text.scrollWidth / room.w)),
