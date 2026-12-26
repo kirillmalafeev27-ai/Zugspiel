@@ -70,7 +70,13 @@ export function claudeApi(bridge: Bridge): QuizApi {
   const service = async () => {
     const { QuizService } = await import('../../../server/api.ts');
     const quiet = { log: () => undefined, warn: () => undefined };
-    return new QuizService({ env: {}, ask, log: import.meta.env.DEV ? console : quiet });
+    // второй взгляд — одним запросом: они идут в счёт лимитов игрока, и сразу их можно не больше двух
+    return new QuizService({
+      env: {},
+      ask,
+      log: import.meta.env.DEV ? console : quiet,
+      reviewAtOnce: Infinity,
+    });
   };
   let engine: ReturnType<typeof service> | null = null;
 

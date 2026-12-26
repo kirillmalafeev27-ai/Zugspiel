@@ -49,7 +49,8 @@ function fakeAi(
 }
 
 const quiet = { log: () => {}, warn: () => {} };
-const ENV = { AITUNNEL_API_KEY: 'test-key', AITUNNEL_MODELS: 'm1,m2' };
+// Второй взгляд добавляет запросы; здесь речь о самом первом. Его тесты — в review.test.ts.
+const ENV = { AITUNNEL_API_KEY: 'test-key', AITUNNEL_MODELS: 'm1,m2', AI_REVIEW: 'off' };
 
 describe('генерация заданий', () => {
   it('отдаёт проверенный блок и отсеивает задание на служебное слово', async () => {
@@ -64,9 +65,9 @@ describe('генерация заданий', () => {
     expect(questions).toHaveLength(4);
     expect(questions[0]).toMatchObject({ format: 'satzvarianten', correct: 0 });
     expect(questions.some((q) => q.options.includes('zum'))).toBe(false);
-    // Просим на четыре больше, чем нужно, — с запасом на брак.
+    // Просим на шесть больше, чем нужно, — с запасом на брак.
     const prompt = String((ai.calls[0]!.body.messages as { content: string }[]).at(-1)?.content);
-    expect(prompt).toMatch(/Erstelle genau 8 Multiple-Choice-Aufgaben/);
+    expect(prompt).toMatch(/Erstelle genau 10 Multiple-Choice-Aufgaben/);
     expect(prompt).toMatch(/WORTSCHATZTHEMA: Reisen und Urlaub/);
     expect(ai.calls[0]!.url).toBe('https://api.aitunnel.ru/v1/chat/completions');
   });

@@ -4,6 +4,8 @@ import { type AudioQuestion, buildAudioPrompt, parseAudioAnswer } from './genera
 import { buildExercisePrompt, normalizeLevel } from './generation/exercisePrompt.ts';
 import { type GeneratedQuestion, validateBatch } from './generation/exerciseValidation.ts';
 import { resolveTopic } from './generation/grammarRules.ts';
+import { repairAnswer, repairExercise } from './generation/repair.ts';
+import { practiceFor, reviewOf } from './generation/review.ts';
 import { parseTextExercises } from './generation/textFormat.ts';
 import { TtsService, ttsConfigFromEnv } from './tts.ts';
 import { type VocabQuestion, findVocabSet, pickVocabQuestions } from './vocab/vocabSets.ts';
@@ -30,6 +32,8 @@ export interface QuizApiOptions {
    * движок работает прямо в браузере, и отвечает Claude (src/shared/questions/claudeApi.ts).
    */
   ask?: (prompt: string, maxTokens: number) => Promise<string>;
+  /** Сколько заданий решать заново одним запросом; части идут одновременно, так быстрее. */
+  reviewAtOnce?: number;
 }
 
 /** Сколько лишних заданий держать про запас на один ключ (тема × уровень × лексика). */
@@ -37,6 +41,10 @@ const POOL_LIMIT = 60;
 const MAX_EXCLUDE = 30;
 const MAX_TEXT = 300;
 const MAX_LEXICAL = 80;
+/** Сколько заданий просить сверх нужного. */
+const SPARE = 6;
+/** Второй взгляд — подстраховка: если он затянулся, задания уходят в игру без него. */
+const REVIEW_WAIT_MS = 60_000;
 
 export interface GenerateRequest {
   level?: unknown;
@@ -75,6 +83,14 @@ function snippet(text: string, max = 600): string {
   return flat.length > max ? `${flat.slice(0, max)}…` : flat;
 }
 
+function within<T>(ms: number, job: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer within ${Math.round(ms / 1000)} s`)), ms);
+  });
+  return Promise.race([job, late]).finally(() => clearTimeout(timer));
+}
+
 export class QuizService {
   readonly ai: AiConfig;
   readonly tts: TtsService;
@@ -82,6 +98,7 @@ export class QuizService {
   private readonly logger: Logger;
   private readonly random: () => number;
   private readonly ask: (prompt: string, maxTokens: number) => Promise<string>;
+  private readonly reviewAtOnce: number;
   private readonly questionPool = new Map<string, GeneratedQuestion[]>();
   private readonly audioPool = new Map<string, AudioQuestion[]>();
   /** Идущие генерации по ключу пула: один платный вызов на ключ одновременно. */
@@ -93,6 +110,7 @@ export class QuizService {
     this.tts = new TtsService(ttsConfigFromEnv(opts.env), this.fetchImpl);
     this.logger = opts.log ?? console;
     this.random = opts.random ?? Math.random;
+    this.reviewAtOnce = opts.reviewAtOnce ?? 5;
     this.ask = opts.ask ?? ((prompt, maxTokens) => requestAiText(this.ai, prompt, maxTokens, this.fetchImpl));
   }
 
@@ -138,9 +156,8 @@ export class QuizService {
       questionsCount,
       alive,
       async () => {
-        // Просим чуть больше, чем нужно: проверка субстанции и дублей регулярно отсеивает
-        // отдельные задания.
-        const requestCount = Math.min(20, questionsCount + 4);
+        // Просим больше, чем нужно: проверка и второй взгляд регулярно отсеивают отдельные задания.
+        const requestCount = Math.min(20, questionsCount + SPARE);
         const prompt = buildExercisePrompt({
           level: levelKey,
           lexicalTopic,
@@ -148,10 +165,11 @@ export class QuizService {
           isWortstellung,
           count: requestCount,
           exclude,
+          notes: practiceFor(topic),
           output: 'text',
         });
         const text = await this.askModel(label, prompt, 8192);
-        const parsed = parseTextExercises(text, requestCount);
+        const parsed = parseTextExercises(repairAnswer(text), requestCount).map(repairExercise);
         const batch = validateBatch(parsed, {
           grammarTopic: topic,
           isWortstellung,
@@ -176,7 +194,9 @@ export class QuizService {
             batch.rejected.slice(0, 5).join('; ') || `Antwort ließ sich nicht parsen: ${snippet(text, 1500)}`,
           );
         }
-        return batch.questions;
+        const clear = await this.review(label, topic, batch.questions);
+        if (!clear.length) throw new HttpError(502, 'No unambiguous questions in LLM response');
+        return clear;
       },
     );
     return { questions };
@@ -235,6 +255,46 @@ export class QuizService {
       this.logger.warn(`[${label}] KI-Fehler nach ${seconds()} s: ${message}`);
       throw error;
     }
+  }
+
+  /**
+   * Второй взгляд: модель решает задания заново, не видя ключа, и отсеиваются те, где верный вариант
+   * не один или не тот. Если проверка сорвалась, задания уходят как есть: игра важнее.
+   */
+  private async review(
+    label: string,
+    topic: string,
+    tasks: GeneratedQuestion[],
+  ): Promise<GeneratedQuestion[]> {
+    if (!this.ai.review) return tasks;
+    const parts: GeneratedQuestion[][] = [];
+    for (let i = 0; i < tasks.length; i += this.reviewAtOnce)
+      parts.push(tasks.slice(i, i + this.reviewAtOnce));
+
+    const checked = await Promise.all(
+      parts.map(async (part) => {
+        const { prompt, read } = reviewOf(part, topic, this.random);
+        const answer = await within(REVIEW_WAIT_MS, this.askModel(`${label} Gegenprobe`, prompt, 4096)).catch(
+          () => null,
+        );
+        const verdicts = answer === null ? null : read(answer);
+        if (!verdicts) {
+          this.logger.warn(`[${label}] ${part.length} Aufgaben ohne Gegenprobe`);
+          return part;
+        }
+        return part.filter((task, i) => {
+          const flaw = verdicts[i];
+          if (flaw)
+            this.logger.warn(
+              `[${label}] verworfen: ${snippet(task.display, 160)} → „${task.options[task.correct]}“; ${flaw}`,
+            );
+          return !flaw;
+        });
+      }),
+    );
+    const clear = checked.flat();
+    this.logger.log(`[${label}] Gegenprobe: ${clear.length} von ${tasks.length} Aufgaben eindeutig`);
+    return clear;
   }
 
   /** Блок заданий на аудирование. */

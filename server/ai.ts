@@ -19,6 +19,8 @@ export interface AiConfig {
    * как 8192 токена, а до игры не доходит.
    */
   reasoningEffort: string | null;
+  /** Решать ли готовые задания заново, чтобы отсеять неверные и двойные ответы (review.ts). */
+  review: boolean;
 }
 
 export function aiConfigFromEnv(env: Env): AiConfig {
@@ -44,7 +46,8 @@ export function aiConfigFromEnv(env: Env): AiConfig {
   const timeoutMs = Number(env.AI_TIMEOUT_MS) > 0 ? Number(env.AI_TIMEOUT_MS) : 120_000;
   const effort = (env.AI_REASONING_EFFORT ?? 'low').trim().toLowerCase();
   const reasoningEffort = effort && effort !== 'off' ? effort : null;
-  return { key, baseUrl, models, timeoutMs, reasoningEffort };
+  const review = (env.AI_REVIEW ?? '').trim().toLowerCase() !== 'off';
+  return { key, baseUrl, models, timeoutMs, reasoningEffort, review };
 }
 
 /** Ошибка с HTTP-кодом для ответа клиенту. */

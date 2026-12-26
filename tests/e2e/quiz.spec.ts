@@ -256,6 +256,11 @@ test('страница в Claude: задания сочиняет он сам, �
   const calls: string[] = [];
   await page.exposeFunction('sampled', (prompt: string) => {
     calls.push(prompt);
+    // второй взгляд: решить те же задания без ключа, варианты в них стоят в другом порядке
+    if (prompt.startsWith('Du prüfst'))
+      return [...prompt.matchAll(/^([A-D])\) .* früh aufzustehen\.$/gm)]
+        .map(([, letter], i) => `${i + 1}: ${letter}`)
+        .join('\n');
     const tasks = Array.from({ length: 10 }, (_, i) => {
       const day = i + 1;
       return `${day}. Format: satzvarianten
@@ -287,8 +292,11 @@ D) Er hat vor, am ${day}. Mai früh aufstehen.`;
   await page.keyboard.press('Escape');
   await fly(page);
   await roundIsOn(page);
-  expect(calls.length).toBeGreaterThan(0);
   expect(calls[0]).toContain('Infinitiv mit zu');
+  // до игры доходят только задания, которые Claude решил заново: все одним запросом и без ключа
+  expect(calls[1]).toMatch(/^Du prüfst/);
+  expect(calls[1]!.match(/Sein Zug fährt um sechs/g)).toHaveLength(10);
+  expect(calls[1]).not.toContain('LÖSUNGEN');
   await expect(page.locator('.question__prompt')).toContainText('Sein Zug fährt um sechs');
   expect(errors).toEqual([]);
 });

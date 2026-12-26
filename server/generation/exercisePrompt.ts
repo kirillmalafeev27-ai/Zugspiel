@@ -160,6 +160,8 @@ export interface ExercisePromptOptions {
   count?: number;
   /** Уже выданные задания — их нельзя повторять. */
   exclude?: readonly string[];
+  /** Ещё один блок требований перед самопроверкой. Без него промпт тот же, что в Morskoy. */
+  notes?: string;
   /** Формат ответа модели. */
   output?: 'json' | 'text';
 }
@@ -173,6 +175,7 @@ export function buildExercisePrompt(options: ExercisePromptOptions): string {
     isWortstellung = false,
     count = 10,
     exclude = [],
+    notes = '',
     output = 'json',
   } = options || ({} as ExercisePromptOptions);
 
@@ -223,6 +226,8 @@ export function buildExercisePrompt(options: ExercisePromptOptions): string {
     COVER_TEST,
     '',
     excludeBlock,
+    '',
+    notes,
     '',
     SELF_CHECK,
     '',
