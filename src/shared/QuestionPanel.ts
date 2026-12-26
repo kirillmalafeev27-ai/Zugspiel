@@ -445,6 +445,10 @@ export class QuestionPanel {
     this.plaqueIcon.replaceChildren(...(picture ? [picture()] : tone === 'closed' ? [icon('check')] : []));
   }
   private mark = '';
+  /** Картинка в шапке пропала: следующая `setHeader` нарисует её заново */
+  forget(): void {
+    this.mark = '';
+  }
 
   /** Слово-звук над панелью при ошибке */
   oops(word: HTMLElement): void {

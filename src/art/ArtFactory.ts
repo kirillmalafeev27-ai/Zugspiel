@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { MeshBuilder } from '../shared/toy3d/mesh';
 import { ToyEngine, type BakeItem, type BakeOptions, type Tile } from '../shared/toy3d/engine';
+import { areIntact, ink, paper, shred } from '../shared/toy3d/sheet';
 
 /** Сторона клетки мира в виртуальных единицах (план 13.5.1) */
 export const UNIT = 128;
@@ -52,12 +53,17 @@ export class ArtFactory {
       }
       this.drop(key);
       const picture = this.overrides.get(key);
-      if (picture) tile.page.getContext('2d')!.clearRect(tile.x, tile.y, tile.w, tile.h);
-      if (picture) tile.page.getContext('2d')!.drawImage(picture, tile.x, tile.y, tile.w, tile.h);
+      if (picture) ink(tile.page).clearRect(tile.x, tile.y, tile.w, tile.h);
+      if (picture) ink(tile.page).drawImage(picture, tile.x, tile.y, tile.w, tile.h);
       const frame = this.textures.get(texture).add(key, 0, tile.x, tile.y, tile.w, tile.h);
       if (!frame) throw new Error(`Кадр ${key} не создался`);
       this.entries.set(key, { texture, frame: key, tile });
     }
+  }
+
+  /** Целы ли испечённые картинки: старые браузеры держат канвы в памяти видеокарты и теряют вместе с ней */
+  get intact(): boolean {
+    return areIntact([...this.entries.values()].map((e) => e.tile));
   }
 
   has(key: string): boolean {
@@ -93,10 +99,8 @@ export class ArtFactory {
   /** Картинка для DOM: отдельная канва с одним предметом */
   picture(key: string, { shadow = false } = {}): HTMLCanvasElement {
     const { tile } = this.entry(key);
-    const c = document.createElement('canvas');
-    c.width = tile.w;
-    c.height = tile.h;
-    const g = c.getContext('2d')!;
+    const c = paper(tile.w, tile.h);
+    const g = ink(c);
     const under = shadow ? this.entries.get(`${key}:shadow`)?.tile : undefined;
     if (under) {
       const k = tile.ppu / under.ppu;
@@ -122,6 +126,12 @@ export class ArtFactory {
     return e;
   }
 
+  /** Забыть всё, кроме перечисленного: испечённое для прошлых полей больше не понадобится */
+  keepOnly(keys: ReadonlySet<string>): void {
+    for (const key of [...this.entries.keys()])
+      if (!keys.has(key) && !keys.has(key.replace(/:shadow$/, ''))) this.drop(key);
+  }
+
   /** Забыть старую картинку; лист удаляется, когда на нём не осталось ни одной */
   private drop(key: string): void {
     const old = this.entries.get(key);
@@ -129,13 +139,16 @@ export class ArtFactory {
     this.entries.delete(key);
     for (const e of this.entries.values()) if (e.texture === old.texture) return;
     // лист может ещё держать спрайт прошлой сцены — удаляем после того, как она разберётся
-    this.stale.push(old.texture);
+    this.stale.push({ texture: old.texture, page: old.tile.page });
   }
-  private readonly stale: string[] = [];
+  private readonly stale: { texture: string; page: HTMLCanvasElement }[] = [];
 
   /** Удалить листы, на которых не осталось нужных картинок. Звать, когда спрайты уже пересозданы. */
   sweep(): void {
-    for (const t of this.stale.splice(0)) if (this.textures.exists(t)) this.textures.remove(t);
+    for (const { texture, page } of this.stale.splice(0)) {
+      if (this.textures.exists(texture)) this.textures.remove(texture);
+      shred(page);
+    }
   }
 
   /** Подробность моделей под размер клетки в пикселях */
@@ -144,10 +157,8 @@ export class ArtFactory {
   }
 
   destroy(): void {
-    const all = new Set([...this.entries.values()].map((e) => e.texture));
-    for (const t of all) if (this.textures.exists(t)) this.textures.remove(t);
+    for (const key of [...this.entries.keys()]) this.drop(key);
     this.sweep();
-    this.entries.clear();
     this.engine.destroy();
   }
 }

@@ -1,12 +1,20 @@
 import { UI_PX, skinMesh, type Skin } from '../art/recipes/ui';
-import { TOP_CAMERA, type BakeItem, type Tile, type ToyEngine } from '../shared/toy3d/engine';
+import { TOP_CAMERA, type Tile, type ToyEngine } from '../shared/toy3d/engine';
+import { areIntact, ink, paper, shred } from '../shared/toy3d/sheet';
 
 /** Свет для досок интерфейса: чуть тише, чем на столе, — текст на них важнее блеска */
 const EXPOSURE = 0.86;
 /** Сколько досок помнить: каждый новый размер окна — новые доски, и без предела они копились бы вечно */
 const KEEP = 90;
 
-interface Baked {
+/** Доска: рецепт, размер в CSS px и чёткость */
+interface Board {
+  skin: Skin;
+  w: number;
+  h: number;
+  dpr: number;
+}
+interface Baked extends Board {
   body: Tile;
   shade: Tile | undefined;
 }
@@ -19,6 +27,8 @@ interface Baked {
 export class Skins {
   private readonly cache = new Map<string, Baked>();
   private queue: Promise<void> = Promise.resolve();
+  /** который раз пекутся доски: после потери памяти надетые надо сменить, даже если размер прежний */
+  private round = 0;
   samples = 14;
 
   constructor(
@@ -34,10 +44,45 @@ export class Skins {
     return this.queue;
   }
 
+  /** Целы ли испечённые доски */
+  get intact(): boolean {
+    return areIntact([...this.cache.values()].flatMap((b) => [b.body, b.shade]));
+  }
+
+  /** Доски пропали: испечь те же ещё раз. Наденет их ближайший `dress`. */
+  again(): Promise<void> {
+    this.queue = this.queue
+      .then(async () => {
+        this.round++;
+        await this.bake(new Map(this.cache));
+      })
+      .catch((e: unknown) => console.warn('Скины не испеклись', e));
+    return this.queue;
+  }
+
+  private async bake(boards: ReadonlyMap<string, Board>): Promise<void> {
+    if (!boards.size) return;
+    const items = [...boards].map(([key, b]) => ({
+      key,
+      mesh: skinMesh(b.skin, b.w / UI_PX, b.h / UI_PX),
+      ppu: UI_PX * b.dpr,
+      camera: TOP_CAMERA,
+      shadow: true,
+      exposure: EXPOSURE,
+    }));
+    const tiles = await this.engine.bake(items, {
+      samples: this.samples,
+      minSamples: 6,
+      budgetMs: Math.max(220, items.length * 22),
+    });
+    for (const [key, { skin, w, h, dpr }] of boards)
+      this.cache.set(key, { skin, w, h, dpr, body: tiles.get(key)!, shade: tiles.get(`${key}:shadow`) });
+  }
+
   private async work(roots: HTMLElement[]): Promise<void> {
     const dpr = this.dpr();
-    const todo: { el: HTMLElement; skin: Skin; key: string }[] = [];
-    const bake = new Map<string, BakeItem>();
+    const todo: { el: HTMLElement; skin: Skin; key: string; worn: string }[] = [];
+    const bake = new Map<string, Board>();
     for (const root of roots) {
       const list = [...root.querySelectorAll<HTMLElement>('[data-skin]')];
       if (root.dataset.skin) list.unshift(root);
@@ -48,32 +93,17 @@ export class Skins {
         const names = [el.dataset.skin!, ...(el.dataset.skinAlt?.split(' ') ?? [])] as Skin[];
         for (const skin of names) {
           const key = `${skin}:${w}x${h}@${dpr}`;
-          if (el.dataset[flag(skin)] === key) continue;
-          todo.push({ el, skin, key });
-          if (!this.cache.has(key) && !bake.has(key))
-            bake.set(key, {
-              key,
-              mesh: skinMesh(skin, w / UI_PX, h / UI_PX),
-              ppu: UI_PX * dpr,
-              camera: TOP_CAMERA,
-              shadow: true,
-              exposure: EXPOSURE,
-            });
+          const worn = `${key}#${this.round}`;
+          if (el.dataset[flag(skin)] === worn) continue;
+          todo.push({ el, skin, key, worn });
+          if (!this.cache.has(key)) bake.set(key, { skin, w, h, dpr });
         }
       }
     }
-    if (bake.size) {
-      const tiles = await this.engine.bake([...bake.values()], {
-        samples: this.samples,
-        minSamples: 6,
-        budgetMs: 220,
-      });
-      for (const key of bake.keys())
-        this.cache.set(key, { body: tiles.get(key)!, shade: tiles.get(`${key}:shadow`) });
-    }
-    for (const { el, skin, key } of todo) {
+    await this.bake(bake);
+    for (const { el, skin, key, worn } of todo) {
       const baked = this.cache.get(key)!;
-      this.wear(el, skin, key, baked, dpr);
+      this.wear(el, skin, worn, baked);
       // только что надетая — в конец очереди на выброс
       this.cache.delete(key);
       this.cache.set(key, baked);
@@ -81,8 +111,12 @@ export class Skins {
     for (const key of [...this.cache.keys()].slice(0, -KEEP)) this.cache.delete(key);
   }
 
-  private wear(el: HTMLElement, skin: Skin, key: string, baked: Baked, dpr: number): void {
-    el.querySelectorAll(`:scope > .skin[data-of="${skin}"]`).forEach((n) => n.remove());
+  private wear(el: HTMLElement, skin: Skin, worn: string, baked: Baked): void {
+    el.querySelectorAll<HTMLCanvasElement>(`:scope > .skin[data-of="${skin}"]`).forEach((n) => {
+      n.remove();
+      shred(n);
+    });
+    const { dpr } = baked;
     const alt = el.dataset.skin !== skin;
     const parts = [
       baked.shade && !alt ? layer(baked.shade, 'skin skin--shade', dpr) : null,
@@ -93,7 +127,7 @@ export class Skins {
     const last = [...el.querySelectorAll(':scope > .skin')].pop();
     if (last) last.after(...shown);
     else el.prepend(...shown);
-    el.dataset[flag(skin)] = key;
+    el.dataset[flag(skin)] = worn;
     el.classList.add('has-skin');
   }
 }
@@ -102,11 +136,9 @@ const flag = (skin: Skin): string => `worn${skin.replace(/[^a-z]/g, '')}`;
 
 /** Канва с доской: стоит так, чтобы середина доски совпала с серединой элемента */
 function layer(t: Tile, className: string, dpr: number): HTMLCanvasElement {
-  const c = document.createElement('canvas');
+  const c = paper(t.w, t.h);
   c.className = className;
-  c.width = t.w;
-  c.height = t.h;
-  c.getContext('2d')!.drawImage(t.page, t.x, t.y, t.w, t.h, 0, 0, t.w, t.h);
+  ink(c).drawImage(t.page, t.x, t.y, t.w, t.h, 0, 0, t.w, t.h);
   // тени пекутся вполовину мельче — экранный размер считается из плотности самого тайла
   const k = (UI_PX * dpr) / t.ppu / dpr;
   c.style.width = `${t.w * k}px`;
@@ -124,15 +156,13 @@ export function pictureOf(
   dpr: number,
   cssPerUnit?: number,
 ): HTMLCanvasElement {
-  const c = document.createElement('canvas');
   const k = shade ? tile.ppu / shade.ppu : 1;
   const x0 = shade ? Math.min(0, tile.ox - shade.ox * k) : 0;
   const y0 = shade ? Math.min(0, tile.oy - shade.oy * k) : 0;
   const x1 = shade ? Math.max(tile.w, tile.ox - shade.ox * k + shade.w * k) : tile.w;
   const y1 = shade ? Math.max(tile.h, tile.oy - shade.oy * k + shade.h * k) : tile.h;
-  c.width = Math.ceil(x1 - x0);
-  c.height = Math.ceil(y1 - y0);
-  const g = c.getContext('2d')!;
+  const c = paper(Math.ceil(x1 - x0), Math.ceil(y1 - y0));
+  const g = ink(c);
   if (shade)
     g.drawImage(
       shade.page,

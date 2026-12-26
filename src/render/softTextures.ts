@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import { fade, palette } from '../config/palette';
+import { ink, paper } from '../shared/toy3d/sheet';
 
 /** Мягкие пятна света и тени: рисуются один раз на Canvas 2D */
 export const soft = {
@@ -197,14 +198,22 @@ const DRAW: Record<keyof typeof soft, { w: number; h: number; draw: Draw }> = {
   },
 };
 
-export function ensureSoftTextures(textures: Phaser.Textures.TextureManager): void {
+/** `anew` — нарисовать ещё раз и те, что есть: их канвы опустели */
+export function ensureSoftTextures(textures: Phaser.Textures.TextureManager, anew = false): void {
   for (const name of Object.keys(soft) as (keyof typeof soft)[]) {
-    if (textures.exists(soft[name])) continue;
+    const key = soft[name];
     const { w, h, draw } = DRAW[name];
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    draw(c.getContext('2d')!, w, h);
-    textures.addCanvas(soft[name], c);
+    if (!textures.exists(key)) {
+      const c = paper(w, h);
+      draw(ink(c), w, h);
+      textures.addCanvas(key, c);
+    } else if (anew) {
+      const [source] = textures.get(key).source;
+      const c = source!.image as HTMLCanvasElement;
+      // новая ширина, даже прежняя, возвращает канву в исходное состояние
+      c.width = w;
+      draw(ink(c), w, h);
+      source!.update();
+    }
   }
 }

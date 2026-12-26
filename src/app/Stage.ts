@@ -5,7 +5,9 @@ import { palette } from '../config/palette';
 import type { Level } from '../core/board';
 import type { SfxLang } from '../i18n/sfx.de';
 import { orient } from '../render/orientation';
+import { ensureSoftTextures } from '../render/softTextures';
 import { GameScene, frameOf, tableOf, type CssRect, type Viewport } from '../scenes/GameScene';
+import { awake } from '../shared/toy3d/awake';
 import type { ToyEngine } from '../shared/toy3d/engine';
 
 export interface StageSize {
@@ -32,6 +34,7 @@ export class Stage {
     readonly engine: ToyEngine,
   ) {
     this.shop = new Workshop(game.textures, engine);
+    engine.onWake = () => this.refresh();
   }
 
   static async create(parent: HTMLElement, engine: ToyEngine, size: StageSize, low: boolean): Promise<Stage> {
@@ -48,7 +51,9 @@ export class Stage {
       audio: { noAudio: true },
       // касания канва слушает сама: Phaser помнит её границы и ошибается, когда страница сдвинулась
       input: { mouse: false, touch: false, keyboard: false, gamepad: false, windowEvents: false },
-      render: { powerPreference: 'high-performance' },
+      // всё на сцене — картинки с готовыми мягкими краями: сглаживать канву незачем, а на экране
+      // планшета это ещё десятки мегабайт видеопамяти
+      render: { powerPreference: 'high-performance', antialiasGL: false },
       scene: [scene],
     });
     await new Promise<void>((resolve) => {
@@ -83,6 +88,32 @@ export class Stage {
       c.addEventListener('webglcontextlost', f);
       this.watchers.push(() => c.removeEventListener('webglcontextlost', f));
     }
+  }
+
+  private get renderer(): Phaser.Renderer.WebGL.WebGLRenderer {
+    return this.game.renderer as Phaser.Renderer.WebGL.WebGLRenderer;
+  }
+
+  /** Дождаться, пока видеокарта снова рисует, и вернуть ей картинки. Не проснулась в срок — ошибка. */
+  async wake(): Promise<void> {
+    await this.engine.pulse();
+    await awake(() => this.renderer.contextLost);
+    this.refresh();
+  }
+
+  /** Отдать видеокарте все картинки ещё раз: пока она молчала, они могли до неё не дойти */
+  private refresh(): void {
+    const { list } = this.game.textures as unknown as { list: Record<string, Phaser.Textures.Texture> };
+    for (const { source } of Object.values(list))
+      for (const s of source)
+        // поезд и так рисуется каждый кадр
+        if (s.isCanvas && (s.image as unknown) !== this.engine.canvas) s.update();
+  }
+
+  /** Картинки пропали: мягкие пятна рисуются тут же, остальное мастерская испечёт в следующий раз */
+  forget(): void {
+    ensureSoftTextures(this.game.textures, true);
+    this.shop.forget();
   }
 
   private viewOf(size: StageSize, menu: boolean, low: boolean): Viewport {

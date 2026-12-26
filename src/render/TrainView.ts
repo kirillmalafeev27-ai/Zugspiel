@@ -512,7 +512,7 @@ export class TrainView {
 
   private draw(): void {
     const { engine } = this.art;
-    if (engine.lost) return;
+    if (!engine.ready) return;
     engine.setCanvasSize(this.size.w, this.size.h);
     const entries: LiveEntry[] = this.units
       .filter((u) => u.visible)

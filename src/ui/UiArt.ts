@@ -37,6 +37,7 @@ import {
   type Tile,
   type ToyEngine,
 } from '../shared/toy3d/engine';
+import { areIntact } from '../shared/toy3d/sheet';
 import { MeshBuilder, woodLetters } from '../shared/woodKit';
 import { pictureOf } from './Skins';
 
@@ -62,7 +63,7 @@ interface Item {
 
 /** Предметы для DOM: куски в лотке, кубики уровней, звёзды, машинист. Пекутся тем же мини-рендером. */
 export class UiArt {
-  private readonly tiles = new Map<string, { body: Tile; shade: Tile | undefined; css: number }>();
+  private readonly tiles = new Map<string, { item: Item; body: Tile; shade: Tile | undefined }>();
   private queue: Promise<void> = Promise.resolve();
   samples = 14;
 
@@ -71,13 +72,26 @@ export class UiArt {
     private readonly dpr: () => number,
   ) {}
 
-  private prepare(items: readonly Item[]): Promise<void> {
+  /** Целы ли испечённые картинки */
+  get intact(): boolean {
+    return areIntact([...this.tiles.values()].flatMap((t) => [t.body, t.shade]));
+  }
+
+  /** Картинки пропали: испечь всё то же ещё раз */
+  again(): Promise<void> {
+    return this.prepare(
+      [...this.tiles.values()].map((t) => t.item),
+      true,
+    );
+  }
+
+  private prepare(items: readonly Item[], anew = false): Promise<void> {
     this.queue = this.queue
       .then(async () => {
         const dpr = this.dpr();
         const todo = items.filter((i) => {
           const old = this.tiles.get(i.key);
-          return !old || old.css !== i.css || Math.abs(old.body.ppu - i.css * dpr) > 1;
+          return anew || !old || old.item.css !== i.css || Math.abs(old.body.ppu - i.css * dpr) > 1;
         });
         if (!todo.length) return;
         const list = todo.map((i): BakeItem => ({
@@ -88,9 +102,13 @@ export class UiArt {
           shadow: i.shadow ?? true,
           exposure: i.exposure ?? 0.95,
         }));
-        const baked = await this.engine.bake(list, { samples: this.samples, minSamples: 6, budgetMs: 260 });
+        const baked = await this.engine.bake(list, {
+          samples: this.samples,
+          minSamples: 6,
+          budgetMs: Math.max(260, list.length * 13),
+        });
         for (const i of todo)
-          this.tiles.set(i.key, { body: baked.get(i.key)!, shade: baked.get(`${i.key}:shadow`), css: i.css });
+          this.tiles.set(i.key, { item: i, body: baked.get(i.key)!, shade: baked.get(`${i.key}:shadow`) });
       })
       .catch((e: unknown) => console.warn('Картинки интерфейса не испеклись', e));
     return this.queue;
@@ -101,14 +119,14 @@ export class UiArt {
   }
   /** Сколько CSS-пикселей в единице модели у испечённой картинки */
   cssOf(key: string): number {
-    return this.tiles.get(key)?.css ?? 1;
+    return this.tiles.get(key)?.item.css ?? 1;
   }
 
   /** Канва с предметом. Начало координат модели — в dataset.ox / dataset.oy (CSS px). */
   picture(key: string, scale = 1, shaded = true): HTMLCanvasElement {
     const t = this.tiles.get(key);
     if (!t) return document.createElement('canvas');
-    return pictureOf(t.body, shaded ? t.shade : undefined, this.dpr(), t.css * scale);
+    return pictureOf(t.body, shaded ? t.shade : undefined, this.dpr(), t.item.css * scale);
   }
 
   /** Картинка, у которой точка (0, 0) модели стоит в (x, y) родителя */

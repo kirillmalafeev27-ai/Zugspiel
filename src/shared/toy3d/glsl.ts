@@ -305,6 +305,13 @@ uniform sampler2D uTex;
 out vec4 oColor;
 void main(){ oColor = texelFetch(uTex, ivec2(gl_FragCoord.xy), 0); }`;
 
+/** Маячок листа (см. sheet.ts) горит, только если до него дошло ровно столько отметок, сколько ставили */
+export const BEACON_FRAG = `${HEAD}
+uniform sampler2D uTex;
+uniform float uMarks;
+out vec4 oColor;
+void main(){ oColor = vec4(abs(texelFetch(uTex, ivec2(gl_FragCoord.xy), 0).a - uMarks) < .5 ? 1. : 0.); }`;
+
 /** Мягкая кривая: средние тона не трогает, света закругляет; в тенях чуть холоднее, в светах теплее */
 export const TONE = `
 vec3 tone(vec3 x){
@@ -513,9 +520,14 @@ void main(){ oColor = vec4(vSum, 0., 1.); }`;
 
 export const AO_RESOLVE_FRAG = `${HEAD}
 uniform sampler2D uTex;
+uniform float uMarks;
 out vec4 oColor;
 void main(){
+  // в прозрачности — отметки: одна от чистого буфера и по одной от каждого луча
   vec4 c = texelFetch(uTex, ivec2(gl_FragCoord.xy), 0);
+  // сюда лучей не посылали: это вершины других моделей
+  if (c.a < 1.5) discard;
   float a = c.g > 0. ? c.r / c.g : 1.;
-  oColor = vec4(a, a, a, 1.);
+  // погасший зелёный значит «дошли все лучи»: видеокарта и правда работала
+  oColor = vec4(a, abs(c.a - uMarks) < .5 ? 0. : 1., a, 1.);
 }`;

@@ -22,6 +22,7 @@ import type { AiStatus } from '../shared/questions/quizApi';
 import type { QuizConfig } from '../shared/questions/topics';
 import { kindOf, type QuestionProvider } from '../shared/questions/types';
 import { localStorageWith, type Storage } from '../shared/storage';
+import { onScreen } from '../shared/toy3d/awake';
 import { GROUND_Y, ToyEngine } from '../shared/toy3d/engine';
 import { Curtain } from '../ui/Curtain';
 import { button, el, icon } from '../ui/dom';
@@ -116,9 +117,14 @@ export class App {
   private elsewhere = false;
   private busy = false;
   private dead = false;
+  /** ждём, пока видеокарта снова начнёт рисовать */
+  private dark = false;
+  /** размер сменился, пока игры не было на экране: примерим, когда она вернётся */
+  private unseen = false;
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private readonly cleanup: (() => void)[] = [];
   private resizeTimer: ReturnType<typeof setTimeout> | undefined;
+  private mendTimer: ReturnType<typeof setTimeout> | undefined;
   private finaleEnd: (() => void) | null = null;
 
   constructor(
@@ -192,6 +198,8 @@ export class App {
     const step = (u: number): void => this.loading.progress(u);
     const met = this.meetAuthor();
     await fontsReady();
+    // вкладку открыли и ушли: игра начнёт собираться, когда её увидят
+    await onScreen();
     if (this.dead) return;
     const engine = ToyEngine.create();
     if (!engine) return this.fail(ru.error.webgl);
@@ -205,7 +213,10 @@ export class App {
     if (this.dead) return this.stage.destroy();
     const { scene, shop } = this.stage;
     shop.samples = this.options.test?.samples ?? null;
-    this.stage.onLost(() => this.fail(ru.error.lost));
+    this.stage.onLost(() => {
+      this.pause();
+      void this.wake();
+    });
     scene.sound_ = this.sound;
     scene.look = this.look;
     scene.onFrame = (ms) => this.frame(ms);
@@ -222,14 +233,18 @@ export class App {
     else if (this.low) this.skins.samples = this.art.samples = 9;
 
     this.stage.frame(true, this.low);
-    await this.stage.bake(this.stage.need(menuLevel, this.settings.now.words, this.low), (u) =>
-      step(0.06 + u * 0.72),
-    );
-    if (this.dead) return;
-    await this.bakeUi((u) => step(0.78 + u * 0.22));
+    try {
+      await this.stage.bake(this.stage.need(menuLevel, this.settings.now.words, this.low), (u) =>
+        step(0.06 + u * 0.72),
+      );
+      if (this.dead) return;
+      await this.bakeUi((u) => step(0.78 + u * 0.22));
+    } catch (e) {
+      return this.broke(e);
+    }
     // к этому времени ответ обычно давно пришёл
     await met;
-    if (this.dead) return;
+    if (this.stopped) return;
     this.stage.setSize(this.measure(), this.low);
     this.showMenu();
     step(1);
@@ -244,7 +259,7 @@ export class App {
       () => art.title(this.titleSize),
       () => this.bakeHud(),
       () => art.oops(sfx[this.settings.now.words].hoppla),
-      () => this.curtain.prepare(stage.engine, Math.min(10, art.samples)),
+      () => this.bakeSteam(),
       () => skins.dress(this.hud.root),
       ...this.panelJobs(),
     ];
@@ -254,6 +269,10 @@ export class App {
       await new Promise((r) => setTimeout(r));
     }
     this.panel.wait('');
+  }
+
+  private async bakeSteam(): Promise<void> {
+    if (this.stage && this.art) await this.curtain.prepare(this.stage.engine, Math.min(10, this.art.samples));
   }
 
   /** Доски под все раскладки вариантов: в раунде они меняются с каждым вопросом */
@@ -308,12 +327,69 @@ export class App {
     return { calm, hints, low: this.low };
   }
 
+  /** Игры больше нет: её убрали или она сломалась */
+  private get stopped(): boolean {
+    return this.dead || this.mode === 'broken';
+  }
+
   private fail(text: string): void {
-    if (this.mode === 'broken' || this.dead) return;
+    if (this.stopped) return;
     this.mode = 'broken';
     this.round?.act({ type: 'PAUSE' });
     this.loading.done();
+    void this.curtain.clear();
     void this.host.show(errorScreen(text, { text: ru.error.reload, run: () => window.location.reload() }));
+  }
+
+  /** Видеокарта так и не нарисовала, что просили */
+  private broke(e: unknown): void {
+    if (this.stopped) return;
+    console.error(e);
+    this.fail(ru.error.lost);
+  }
+
+  // ─────────────────────────── фон и потери ───────────────────────────
+
+  /**
+   * Игра снова на экране, или браузер отобрал контекст WebGL. Дождаться видеокарты и посмотреть, что
+   * пропало, пока она молчала. Раунд до тех пор стоит.
+   */
+  private async wake(): Promise<void> {
+    const { stage } = this;
+    if (!stage || this.dark || this.stopped) return;
+    this.dark = true;
+    try {
+      await stage.wake();
+    } catch (e) {
+      return this.broke(e);
+    } finally {
+      this.dark = false;
+    }
+    this.mend();
+  }
+
+  /** Все ли картинки на месте; если пропали — испечь заново. Чужую работу не прерывает: подождёт. */
+  private mend(): void {
+    clearTimeout(this.mendTimer);
+    const { stage, skins, art } = this;
+    if (!stage || !skins || !art || this.stopped) return;
+    if (this.mode === 'boot' || this.busy) {
+      this.mendTimer = setTimeout(() => this.mend(), balance.ui.settleMs);
+      return;
+    }
+    if (!stage.shop.art.intact || !skins.intact || !art.intact) void this.settle(true, true);
+  }
+
+  /** Всё, что было испечено, — ещё раз. Экран в это время закрыт. */
+  private async redo(): Promise<void> {
+    const { stage, skins, art } = this;
+    if (!stage || !skins || !art) return;
+    stage.forget();
+    await art.again();
+    await skins.again();
+    await this.bakeSteam();
+    this.panel.forget();
+    if (art.has('horn')) this.panel.setHorn(art.picture('horn'));
   }
 
   // ─────────────────────────── раскладка ───────────────────────────
@@ -379,7 +455,18 @@ export class App {
   }
 
   private onResize(): void {
-    if (!this.stage || this.dead || this.mode === 'broken') return;
+    if (!document.hidden) return this.resized();
+    // уходя в фон, iPad примеряет странице чужие размеры — для снимков в списке приложений
+    if (this.unseen) return;
+    this.unseen = true;
+    void onScreen().then(() => {
+      this.unseen = false;
+      this.resized();
+    });
+  }
+
+  private resized(): void {
+    if (!this.stage || this.stopped) return;
     const { w, h } = this.box;
     if (w < 40 || h < 40) return;
     const next = this.plan();
@@ -393,12 +480,17 @@ export class App {
     );
   }
 
-  /** Размер устоялся: допечь и переодеть, что нужно. Раунд при этом стоит. */
-  private async settle(turned: boolean): Promise<void> {
+  /**
+   * Размер устоялся: допечь и переодеть, что нужно. Раунд при этом стоит.
+   * `blank` — картинки пропали, и пекутся заново все.
+   */
+  private async settle(turned: boolean, blank = false): Promise<void> {
+    await onScreen();
     const { stage, skins, round } = this;
-    if (!stage || !skins || this.dead) return;
+    if (!stage || !skins || this.stopped) return;
     if (this.busy) {
-      this.resizeTimer = setTimeout(() => void this.settle(turned), balance.ui.settleMs);
+      if (blank) this.mend();
+      else this.resizeTimer = setTimeout(() => void this.settle(turned), balance.ui.settleMs);
       return;
     }
     this.busy = true;
@@ -406,7 +498,10 @@ export class App {
     if (held) this.freeze(true);
     const level = round?.level ?? menuLevel;
     try {
+      // клубы пара пропали тоже: занавес закроется гладким
+      if (blank) this.curtain.forget();
       if (turned) await this.curtain.cover();
+      if (blank) await this.redo();
       stage.setSize(this.measure(), this.low);
       const need = stage.need(level, this.settings.now.words, this.low);
       const big = stage.isBig(need);
@@ -423,10 +518,12 @@ export class App {
       await skins.dress(this.hud.root, this.panel.root);
       this.sync();
       this.refreshScreen();
+    } catch (e) {
+      return this.broke(e);
     } finally {
       this.busy = false;
     }
-    if (this.dead) return;
+    if (this.stopped) return;
     if (held) this.freeze(false);
     void this.curtain.clear();
   }
@@ -654,7 +751,7 @@ export class App {
       await stage.bake(stage.need(level, this.settings.now.words, this.low));
       await art.results(this.starSize, 88);
       await art.lesson();
-      if (this.dead) return;
+      if (this.stopped) return;
       const round = new Round(config, level, this.quiz.pace(kind));
       this.round = round;
       this.offRound = round.on((events, state) => this.onRound(events, state));
@@ -682,8 +779,7 @@ export class App {
         this.begin();
       });
     } catch (e) {
-      console.error(e);
-      this.fail(ru.error.lost);
+      return this.broke(e);
     } finally {
       this.busy = false;
     }
@@ -721,7 +817,7 @@ export class App {
     void this.ask();
     this.lessonAt = performance.now() + balance.lesson.firstAfterMs;
     // ушёл, пока ворота открывались, — раунд не начнётся без игрока
-    if (document.hidden || this.away) this.pause();
+    if (document.hidden || this.away || this.dark) this.pause();
   }
 
   /** Первые задания ещё сочиняются: поле открыто, раунд ждёт */
@@ -944,7 +1040,9 @@ export class App {
 
   private frame(ms: number): void {
     if (this.dead) return;
-    if (this.mode === 'menu' || this.mode === 'play') this.quality.frame(ms);
+    // пока пекутся картинки, кадры идут редко — это не тормоза
+    if (this.busy) this.quality.reset();
+    else if (this.mode === 'menu' || this.mode === 'play') this.quality.frame(ms);
     const { round } = this;
     if (!round || this.mode !== 'play') return;
     if (round.state.train.status === 'depot') this.sync();
@@ -1067,11 +1165,13 @@ export class App {
       this.endRound();
       stage.scene.frozen = true;
       await stage.bake(stage.need(menuLevel, this.settings.now.words, this.low));
-      if (this.dead) return;
+      if (this.stopped) return;
       stage.scene.frozen = false;
       stage.setSize(this.measure(), this.low);
       this.showMenu();
       if (!this.offersQuiz) void this.meetAuthor();
+    } catch (e) {
+      return this.broke(e);
     } finally {
       this.busy = false;
     }
@@ -1262,9 +1362,12 @@ export class App {
     on(window, 'focus', () => (this.away = false));
     on(document, 'visibilitychange', () => {
       this.sound.sleep(document.hidden);
-      if (document.hidden) this.pause();
-      else this.quality.reset();
+      if (document.hidden) return this.pause();
+      this.quality.reset();
+      void this.wake();
     });
+    // страницу достали из кэша кнопкой «назад»
+    on(window, 'pageshow', (e: PageTransitionEvent) => e.persisted && void this.wake());
     // звук просыпается от любого жеста: первым может стать и клавиша
     for (const type of ['pointerup', 'click', 'touchend'])
       on(this.root, type, () => this.sound.unlock(), { capture: true, passive: true });
@@ -1344,6 +1447,7 @@ export class App {
     this.dead = true;
     this.endRound();
     clearTimeout(this.resizeTimer);
+    clearTimeout(this.mendTimer);
     this.cleanup.forEach((f) => f());
     this.host.close();
     this.twinkle.stop();

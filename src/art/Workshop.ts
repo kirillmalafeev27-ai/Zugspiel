@@ -87,6 +87,15 @@ export class Workshop {
     return !this.sharp(need.ppu) || this.landscape !== need.o.landscape;
   }
 
+  /** Картинки пропали: в следующий раз испечь всё. Модели поезда движок вернёт сам. */
+  forget(): void {
+    this.ppu = 0;
+    this.landscape = null;
+    this.level = '';
+    this.words = null;
+    this.table = null;
+  }
+
   private sharp(ppu: number): boolean {
     const k = ppu / (this.ppu || 1);
     return k < balance.view.rebakeRatio && k > 1 / balance.view.rebakeRatio;
@@ -139,20 +148,25 @@ export class Workshop {
     if (first || (all && Math.abs(need.ppu / this.modelsPpu - 1) > 0.6)) {
       this.models = new TrainModels(this.engine, this.ppu);
       this.modelsPpu = this.ppu;
+      await this.engine.shadeModels();
       onProgress((done += 0.6) / total);
       await new Promise((r) => setTimeout(r));
     }
+    const fresh = new Set<string>();
     for (const b of batches) {
+      const items = b.items();
+      for (const { key } of items) fresh.add(key);
       const opt: BakeOptions = {
         samples,
         minSamples: Math.min(samples, quality.bakeMinSamples),
         budgetMs: this.samples ? Infinity : (quality.bakeMs * b.weight) / 11,
         onProgress: (u) => onProgress((done + u * b.weight) / total),
       };
-      await this.art.bakeAs(b.items(), opt);
+      await this.art.bakeAs(items, opt);
       done += b.weight;
       onProgress(done / total);
     }
+    if (all) this.art.keepOnly(fresh);
     this.engine.freeBuffers();
     this.landscape = need.o.landscape;
     this.level = levelKey(need);

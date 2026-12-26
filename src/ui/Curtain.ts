@@ -1,4 +1,5 @@
 import { TOP_CAMERA, type Tile, type ToyEngine } from '../shared/toy3d/engine';
+import { ink, paper } from '../shared/toy3d/sheet';
 import { MeshBuilder, cottonPuff, mulberry32 } from '../shared/woodKit';
 import { balance } from '../config/balance';
 import { palette } from '../config/palette';
@@ -51,6 +52,11 @@ export class Curtain {
     });
     const tiles = await engine.bake(items, { samples, minSamples: 5, budgetMs: 160 });
     this.art = [...tiles.values()].map(cut);
+  }
+
+  /** Клубы пропали вместе с остальными картинками: пока их не испекут, занавес гладкий */
+  forget(): void {
+    this.art = [];
   }
 
   private get size(): { w: number; h: number } {
@@ -176,8 +182,7 @@ export class Curtain {
 /** Вырезать предмет в квадратную канву с началом координат в середине */
 function cut(t: Tile): HTMLCanvasElement {
   const r = Math.ceil(Math.max(t.ox, t.w - t.ox, t.oy, t.h - t.oy));
-  const c = document.createElement('canvas');
-  c.width = c.height = r * 2;
-  c.getContext('2d')!.drawImage(t.page, t.x, t.y, t.w, t.h, r - t.ox, r - t.oy, t.w, t.h);
+  const c = paper(r * 2, r * 2);
+  ink(c).drawImage(t.page, t.x, t.y, t.w, t.h, r - t.ox, r - t.oy, t.w, t.h);
   return c;
 }
